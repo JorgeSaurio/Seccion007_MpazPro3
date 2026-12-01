@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,10 +34,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.mpazpro3.app.domain.ReglasContenido
+import com.mpazpro3.app.domain.ReglasFormulario
 import com.mpazpro3.app.model.Resultado
 import com.mpazpro3.app.ui.components.BarraSuperior
+import com.mpazpro3.app.ui.components.IconoEstadoCampo
 import com.mpazpro3.app.ui.components.MensajeResultado
 import com.mpazpro3.app.ui.components.PantallaCentrada
+import com.mpazpro3.app.ui.components.apoyoCampo
 import com.mpazpro3.app.ui.components.vibrarConfirmacion
 import com.mpazpro3.app.viewmodel.MpazProViewModel
 import kotlinx.coroutines.launch
@@ -123,17 +125,9 @@ fun DetalleContenidoUtpScreen(navController: NavHostController, viewModel: MpazP
                 },
                 label = { Text("Observación de UTP") },
                 leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                trailingIcon = {
-                    if (errorObservacion != null) {
-                        Icon(Icons.Filled.Error, contentDescription = "Dato con error", tint = MaterialTheme.colorScheme.error)
-                    }
-                },
+                trailingIcon = { IconoEstadoCampo(ReglasFormulario.estadoCampo(observacion, errorObservacion)) },
                 isError = errorObservacion != null,
-                supportingText = if (errorObservacion != null) {
-                    { Text(errorObservacion.orEmpty()) }
-                } else {
-                    { Text("Obligatoria para rechazar; opcional al aprobar.") }
-                },
+                supportingText = apoyoCampo(errorObservacion, "Obligatoria para rechazar; opcional al aprobar."),
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
