@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
@@ -46,11 +45,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.mpazpro3.app.R
+import com.mpazpro3.app.domain.EstadoCampo
+import com.mpazpro3.app.domain.ReglasFormulario
 import com.mpazpro3.app.model.Perfil
+import com.mpazpro3.app.ui.components.IconoEstadoCampo
 import com.mpazpro3.app.ui.components.ServidorDialog
+import com.mpazpro3.app.ui.components.apoyoCampo
 import com.mpazpro3.app.viewmodel.MpazProViewModel
 import kotlinx.coroutines.launch
 
@@ -59,8 +62,9 @@ import kotlinx.coroutines.launch
  * pantalla principal de UTP, Docente o Estudiante.
  *
  * La pantalla solo dibuja y llama a viewModel.login(): las reglas (campos obligatorios, mensaje
- * genérico si las credenciales no coinciden) viven en ReglasAcceso. Cada campo muestra su propio
- * error (isError + supportingText + ícono) y la clave está oculta por defecto (RNF-08).
+ * genérico si las credenciales no coinciden) viven en ReglasAcceso. Cada campo muestra su estado con
+ * ícono (error en rojo, completo en verde, según ReglasFormulario) y su mensaje de apoyo con ícono;
+ * la clave está oculta por defecto (RNF-08).
  */
 @Composable
 fun LoginScreen(
@@ -93,6 +97,7 @@ fun LoginScreen(
     // Un error general (credenciales incorrectas) marca los dos campos en rojo.
     val errorUsuario = errores.usuario
     val errorClave = errores.clave ?: errores.general
+    val estadoUsuario = ReglasFormulario.estadoCampo(usuario, errorUsuario ?: errores.general)
 
     Scaffold { padding ->
         Column(
@@ -131,21 +136,9 @@ fun LoginScreen(
                     },
                     label = { Text("Usuario o correo") },
                     leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
-                    trailingIcon = {
-                        if (errorUsuario != null || errores.general != null) {
-                            Icon(
-                                Icons.Filled.Error,
-                                contentDescription = "Dato con error",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    },
-                    isError = errorUsuario != null || errores.general != null,
-                    supportingText = if (errorUsuario != null) {
-                        { Text(errorUsuario) }
-                    } else {
-                        null
-                    },
+                    trailingIcon = { IconoEstadoCampo(estadoUsuario) },
+                    isError = estadoUsuario == EstadoCampo.ERROR,
+                    supportingText = apoyoCampo(errorUsuario),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { foco.moveFocus(FocusDirection.Down) }),
                     singleLine = true,
@@ -169,11 +162,7 @@ fun LoginScreen(
                         }
                     },
                     isError = errorClave != null,
-                    supportingText = if (errorClave != null) {
-                        { Text(errorClave) }
-                    } else {
-                        null
-                    },
+                    supportingText = apoyoCampo(errorClave),
                     visualTransformation = if (claveVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { intentarIngresar() }),

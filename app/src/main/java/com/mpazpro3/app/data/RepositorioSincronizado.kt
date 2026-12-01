@@ -1,11 +1,21 @@
 package com.mpazpro3.app.data
 
 import com.mpazpro3.app.data.remote.ApiResult
+import com.mpazpro3.app.data.remote.AsignarRequest
 import com.mpazpro3.app.data.remote.ColaPendientes
 import com.mpazpro3.app.data.remote.Conectividad
+import com.mpazpro3.app.data.remote.ErroresApi
+import com.mpazpro3.app.data.remote.EvaluacionRequest
 import com.mpazpro3.app.data.remote.FuenteRemota
+import com.mpazpro3.app.data.remote.LoginRequest
+import com.mpazpro3.app.data.remote.ObservacionRequest
 import com.mpazpro3.app.data.remote.OperacionPendiente
+import com.mpazpro3.app.data.remote.RespuestaRequest
 import com.mpazpro3.app.data.remote.SesionApi
+import com.mpazpro3.app.data.remote.aDominio
+import com.mpazpro3.app.domain.ReglasAcceso
+import com.mpazpro3.app.domain.ReglasContenido
+import com.mpazpro3.app.domain.ReglasPlanificacion
 import com.mpazpro3.app.model.Resultado
 import com.mpazpro3.app.model.Usuario
 import kotlinx.coroutines.CancellationException
@@ -18,7 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * mientras el interruptor "Modo local" está apagado (BuildConfig.USAR_API solo define el valor inicial del
  * interruptor). En modo local la app trabaja con RepositorioLocal (solo Room) y nada de esto se ejecuta.
  *
- * Qué debe lograr cuando lo completes:
+ * Comportamiento:
  *  - lectura: API -> actualiza la copia local (Room) -> la interfaz observa Room (sincronizar);
  *  - escritura: primero la API (fuente de verdad); si sale bien, se refleja en Room. Si el servidor rechaza
  *    la acción (400/403/404/409/422) se muestra SU mensaje; sin conexión se avisa con claridad y NO se
@@ -26,8 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
  *  - las reglas de negocio las valida el servidor; aquí solo se hacen las comprobaciones baratas (motivo
  *    obligatorio, rango de intentos) con las mismas funciones puras de domain/ para responder sin esperar a la red.
  *
- * Ya están hechos: los estados (StateFlow), los avisos, la cola y los métodos auxiliares. Los TODO están
- * numerados E3-6 a E3-9; cada uno indica qué endpoint usar (ver ApiService y backend/docs/API.md).
+ * Cada operación indica el endpoint que usa (ver ApiService). Las conversiones DTO -> modelo pasan por
+ * ApiResult.transformar: un dato desconocido del servidor se informa como "respuesta inválida" y no cierra la app.
  */
 class RepositorioSincronizado(
     private val fuente: FuenteRemota,
@@ -54,7 +64,7 @@ class RepositorioSincronizado(
     }
 
     // =====================================================================
-    // Auxiliares (ya hechos)
+    // Auxiliares
     // =====================================================================
 
     /** Mensaje para una acción de escritura que no se pudo enviar por falta de conexión. */
@@ -77,174 +87,293 @@ class RepositorioSincronizado(
         _pendientes.value = cola.todas().size
     }
 
+    /** Traduce el resultado de una escritura: Exito -> mensaje del servidor; Error -> su mensaje; sin red -> nada guardado. */
+    private suspend fun <T> accion(resultado: ApiResult<T>, alAceptar: suspend (T) -> String): Resultado =
+        when (resultado) {
+            is ApiResult.Exito -> Resultado.ok(alAceptar(resultado.datos))
+            is ApiResult.Error -> Resultado.error(resultado.mensaje)
+            is ApiResult.SinConexion -> Resultado.error(sinConexionEnAccion(resultado.mensaje))
+        }
+
     // =====================================================================
     // Acceso (RF-00)
     // =====================================================================
 
     /**
-     * TODO(E3-9a) Ingresa contra POST /auth/login.
-     *
-     * Archivo: este. Qué hacer:
-     *  1. Calcular el hash local de la clave con ReglasAcceso.hashClave(clave) (sirve para el ingreso sin conexión).
-     *  2. fuente.llamar(requiereSesion = false) { it.login(LoginRequest(usuario.trim(), clave)) }.
-     *  3. Exito: convertir con UsuarioDto.aDominio(hash); si el token viene vacío -> ResultadoLogin.Falla(MSG_RESPUESTA_INVALIDA);
-     *     si no, guardar el token en sesion.token, reflejar { cache.guardarUsuario(u) } y devolver Exito(u, enLinea = true).
-     *  4. Error con código 400..499 (usuario/clave inválidos, 401, 422) -> Rechazado(mensaje, campo); otro Error -> Falla(mensaje).
-     *  5. SinConexion -> ingresoSinConexion(usuario, hash, mensaje).
-     * Aceptación: utp@mpazpro3.cl / utp123 entra y deja token en la sesión; clave incorrecta devuelve Rechazado con el
-     * mensaje del servidor y NO deja token; servidor caído sin usuario guardado devuelve Falla.
+     * POST /auth/login (E3-9a). El hash local de la clave se guarda con el usuario para permitir el
+     * ingreso sin conexión la próxima vez. Un 4xx es un rechazo (datos incorrectos); lo demás, una falla.
      */
-    override suspend fun iniciarSesion(usuario: String, clave: String): ResultadoLogin =
-        TODO("E3-9a: login contra /auth/login")
+    override suspend fun iniciarSesion(usuario: String, clave: String): ResultadoLogin {
+        val hash = ReglasAcceso.hashClave(clave)
+        val resultado = fuente.llamar(requiereSesion = false) { it.login(LoginRequest(usuario.trim(), clave)) }
+            .transformar { it.token to it.usuario.aDominio(hash) }
+        return when (resultado) {
+            is ApiResult.Exito -> {
+                val (token, encontrado) = resultado.datos
+                if (token.isBlank()) {
+                    ResultadoLogin.Falla(ErroresApi.MSG_RESPUESTA_INVALIDA)
+                } else {
+                    sesion.token = token
+                    reflejar { cache.guardarUsuario(encontrado) }
+                    ResultadoLogin.Exito(encontrado, enLinea = true)
+                }
+            }
+            is ApiResult.Error ->
+                if (resultado.codigo in ERRORES_DEL_CLIENTE) {
+                    ResultadoLogin.Rechazado(resultado.mensaje, resultado.campo)
+                } else {
+                    ResultadoLogin.Falla(resultado.mensaje)
+                }
+            is ApiResult.SinConexion -> ingresoSinConexion(usuario, hash, resultado.mensaje)
+        }
+    }
 
-    /**
-     * TODO(E3-8e) Ingreso sin conexión: si el usuario ya ingresó antes en este dispositivo (cache.autenticarLocal con
-     * ReglasAcceso.normalizarUsuario(usuario) y el [hash]) entra con sesion.limpiar() (sin token) y
-     * ResultadoLogin.Exito(local, enLinea = false). Si no, ResultadoLogin.Falla("$motivo Tampoco hay datos guardados en
-     * este dispositivo para ese usuario y clave.").
-     */
-    private suspend fun ingresoSinConexion(usuario: String, hash: String, motivo: String): ResultadoLogin =
-        TODO("E3-8e: ingreso con los datos guardados en el dispositivo")
+    /** Sin conexión entra solo quien ya ingresó antes en este dispositivo, y sin token (E3-8e). */
+    private suspend fun ingresoSinConexion(usuario: String, hash: String, motivo: String): ResultadoLogin {
+        val local = cache.autenticarLocal(ReglasAcceso.normalizarUsuario(usuario), hash)
+            ?: return ResultadoLogin.Falla("$motivo Tampoco hay datos guardados en este dispositivo para ese usuario y clave.")
+        sesion.limpiar()
+        return ResultadoLogin.Exito(local, enLinea = false)
+    }
 
-    /**
-     * TODO(E3-9b) Olvida el token y cierra la sesión en el servidor (si se puede).
-     *
-     * Qué hacer: guardar el token actual, sesion.limpiar(), poner el estado en Inactivo y borrar el aviso; si había
-     * token y hay red, llamar a logout("Bearer $token") ignorando el resultado (el cierre local nunca falla).
-     * Aceptación: después de cerrarSesion, sesion.activa es false aunque el servidor no responda.
-     */
+    /** El cierre local nunca falla; si había token y hay red, se avisa al servidor e ignora su respuesta (E3-9b). */
     override suspend fun cerrarSesion() {
-        TODO("E3-9b: limpiar la sesión y avisar al servidor")
+        val token = sesion.token
+        sesion.limpiar()
+        _estado.value = EstadoSync.Inactivo
+        _aviso.value = null
+        if (!token.isNullOrBlank() && conectividad.hayRed()) {
+            fuente.llamar(requiereSesion = false) { it.logout("Bearer $token") }
+        }
     }
 
     // =====================================================================
     // Lectura: API -> copia local
     // =====================================================================
 
-    /**
-     * TODO(E3-6f) Descarga lo que el servidor entrega a este perfil y reemplaza la copia local.
-     *
-     * Archivo: este. Qué hacer:
-     *  1. _estado.value = EstadoSync.Cargando.
-     *  2. Sin red -> EstadoSync.SinConexion(MSG_SIN_CONEXION); sin token -> SinConexion(MSG_SIN_SESION_REMOTA).
-     *  3. (opcional, E3-8f) enviar primero la cola de pendientes del usuario.
-     *  4. fuente.descargarInstantanea(usuario.perfil): Exito -> cache.reemplazarTodo(instantanea.coherente()) y EstadoSync.Ok;
-     *     SinConexion -> EstadoSync.SinConexion(mensaje); Error -> EstadoSync.Error(mensaje). Si Room falla,
-     *     EstadoSync.Error("No se pudieron guardar los datos en el dispositivo.").
-     *  5. Dejar el resultado en _estado y devolverlo.
-     * Aceptación: con el servidor encendido, la pantalla del perfil muestra los datos del servidor (lo que aprueba UTP
-     * se ve en el docente); con el servidor apagado la copia anterior sigue visible y el estado es SinConexion.
-     */
-    override suspend fun sincronizar(usuario: Usuario): EstadoSync =
-        TODO("E3-6f: descargar del servidor y reemplazar la copia local")
+    /** Envía lo pendiente, descarga lo del perfil y reemplaza la copia local; la pantalla observa Room (E3-6f). */
+    override suspend fun sincronizar(usuario: Usuario): EstadoSync {
+        _estado.value = EstadoSync.Cargando
+        val resultado = when {
+            !conectividad.hayRed() -> EstadoSync.SinConexion(ErroresApi.MSG_SIN_CONEXION)
+            !sesion.activa -> EstadoSync.SinConexion(ErroresApi.MSG_SIN_SESION_REMOTA)
+            else -> {
+                vaciarPendientes(usuario)
+                descargarYGuardar(usuario)
+            }
+        }
+        _estado.value = resultado
+        return resultado
+    }
+
+    private suspend fun descargarYGuardar(usuario: Usuario): EstadoSync =
+        when (val r = fuente.descargarInstantanea(usuario.perfil)) {
+            is ApiResult.Exito -> try {
+                cache.reemplazarTodo(r.datos.coherente())
+                EstadoSync.Ok
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                EstadoSync.Error(MSG_COPIA_NO_GUARDADA)
+            }
+            is ApiResult.SinConexion -> EstadoSync.SinConexion(r.mensaje)
+            is ApiResult.Error -> EstadoSync.Error(r.mensaje)
+        }
 
     /**
-     * TODO(E3-8f) (opcional, avanzado) Envía en orden las acciones guardadas sin conexión; se detiene si no hay red o
-     * el servidor falla. Un 4xx que no sea 401/408/429 descarta la operación con un aviso. Actualiza _pendientes.
+     * Reenvía en orden lo hecho sin conexión (E3-8f). Se detiene sin red o si el servidor falla; un rechazo
+     * definitivo (4xx que no sea 401, 408 ni 429) descarta la operación y lo avisa.
      */
-    @Suppress("unused")
     private suspend fun vaciarPendientes(usuario: Usuario) {
-        TODO("E3-8f: reenviar la cola de pendientes")
+        for (operacion in cola.todas().filter { it.estudianteId == usuario.id }) {
+            val resultado = reenviar(operacion)
+            val seguir = when {
+                resultado is ApiResult.Exito -> true
+                resultado is ApiResult.Error && esRechazoDefinitivo(resultado) -> {
+                    _aviso.value = "Una acción guardada sin conexión no se pudo enviar: ${resultado.mensaje}"
+                    true
+                }
+                else -> false
+            }
+            if (!seguir) break
+            cola.quitar(operacion.id)
+        }
+        _pendientes.value = cola.todas().size
     }
+
+    private suspend fun reenviar(operacion: OperacionPendiente): ApiResult<Any> {
+        val actividadId = operacion.actividadId
+        val alternativa = operacion.alternativa
+        return when (operacion.tipo) {
+            OperacionPendiente.Tipo.MATERIAL_REVISADO ->
+                fuente.llamar { it.materialRevisado(operacion.estudianteId, operacion.contenidoId) }
+            OperacionPendiente.Tipo.RESPUESTA_DESAFIO ->
+                if (actividadId == null || alternativa == null) {
+                    ApiResult.Error(HTTP_SOLICITUD, ErroresApi.MSG_SOLICITUD)
+                } else {
+                    fuente.llamar { it.responderDesafio(operacion.estudianteId, actividadId, RespuestaRequest(alternativa)) }
+                }
+        }
+    }
+
+    private fun esRechazoDefinitivo(error: ApiResult.Error): Boolean =
+        error.codigo in ERRORES_DEL_CLIENTE && error.codigo !in ERRORES_REINTENTABLES
 
     // =====================================================================
     // Autorización de contenidos (RF-01, RN-02, RN-04)
     // =====================================================================
 
-    /**
-     * TODO(E3-7a) UTP aprueba un contenido: POST contenidos/{id}/aprobar con ObservacionRequest(observacion).
-     *
-     * Qué hacer: fuente.llamar { it.aprobarContenido(id, ObservacionRequest(observacion)) } -> Exito: convertir
-     * ContenidoResponse (contenido.aDominio()), reflejar { cache.guardarContenido(contenido) } y devolver
-     * Resultado.ok(mensaje del servidor); Error: Resultado.error(mensaje del servidor, p. ej. el 409 de RN-04
-     * "ya hay una unidad aprobada"); SinConexion: Resultado.error(sinConexionEnAccion(mensaje)).
-     * Aceptación: aprobar un segundo contenido de la misma asignatura muestra el mensaje 409 del servidor y no cambia Room.
-     */
-    override suspend fun aprobarContenido(contenidoId: String, observacion: String): Resultado =
-        TODO("E3-7a: aprobar contenido en el servidor y reflejarlo en Room")
+    /** POST contenidos/{id}/aprobar (E3-7a). Un 409 (RN-04) muestra el mensaje del servidor y no toca Room. */
+    override suspend fun aprobarContenido(contenidoId: String, observacion: String): Resultado {
+        val r = fuente.llamar { it.aprobarContenido(contenidoId, ObservacionRequest(observacion)) }
+            .transformar { it.mensaje to it.contenido.aDominio() }
+        return accion(r) { (mensaje, contenido) ->
+            reflejar { cache.guardarContenido(contenido) }
+            mensaje
+        }
+    }
 
-    /**
-     * TODO(E3-7b) UTP rechaza un contenido: POST contenidos/{id}/rechazar.
-     * Antes de llamar, validar el motivo con ReglasContenido.errorObservacionAlRechazar(observacion) (si devuelve texto,
-     * Resultado.error(texto) sin llamar al servidor). Luego igual que E3-7a.
-     * Aceptación: rechazar sin motivo no hace ninguna petición; rechazar un contenido ya asignado muestra el 409.
-     */
-    override suspend fun rechazarContenido(contenidoId: String, observacion: String): Resultado =
-        TODO("E3-7b: rechazar contenido (motivo obligatorio) en el servidor")
+    /** POST contenidos/{id}/rechazar (E3-7b). Sin motivo responde de inmediato, sin llamar al servidor. */
+    override suspend fun rechazarContenido(contenidoId: String, observacion: String): Resultado {
+        ReglasContenido.errorObservacionAlRechazar(observacion)?.let { return Resultado.error(it) }
+        val r = fuente.llamar { it.rechazarContenido(contenidoId, ObservacionRequest(observacion)) }
+            .transformar { it.mensaje to it.contenido.aDominio() }
+        return accion(r) { (mensaje, contenido) ->
+            reflejar { cache.guardarContenido(contenido) }
+            mensaje
+        }
+    }
 
     // =====================================================================
     // Planificación docente (RF-04, RF-05, RN-02)
     // =====================================================================
 
-    /**
-     * TODO(E3-7c) El docente asigna contenidos al curso: PUT cursos/{curso}/asignaciones con AsignarRequest(ids sin repetir, maxIntentos).
-     *
-     * Qué hacer: validar antes con ReglasPlanificacion (curso vacío -> MENSAJE_SIN_CURSO, lista vacía ->
-     * MENSAJE_SIN_SELECCION, errorMaxIntentos(maxIntentos)); luego llamar al servidor; Exito: reflejar
-     * { cache.guardarAsignaciones(curso, asignaciones convertidas) } y Resultado.ok(mensaje); Error: su mensaje (409 si
-     * hay un contenido no autorizado: todo o nada); SinConexion: sinConexionEnAccion.
-     * Aceptación: asignar un contenido pendiente muestra el mensaje del servidor y no crea ninguna asignación.
-     */
-    override suspend fun asignarAlCurso(curso: String, contenidoIds: List<String>, maxIntentos: Int): Resultado =
-        TODO("E3-7c: asignar contenidos al curso en el servidor")
+    /** PUT cursos/{curso}/asignaciones (E3-7c). Todo o nada: el servidor decide con RN-02. */
+    override suspend fun asignarAlCurso(curso: String, contenidoIds: List<String>, maxIntentos: Int): Resultado {
+        val errorLocal = when {
+            curso.isBlank() -> ReglasPlanificacion.MENSAJE_SIN_CURSO
+            contenidoIds.isEmpty() -> ReglasPlanificacion.MENSAJE_SIN_SELECCION
+            else -> ReglasPlanificacion.errorMaxIntentos(maxIntentos)
+        }
+        if (errorLocal != null) return Resultado.error(errorLocal)
+        val r = fuente.llamar { it.asignar(curso, AsignarRequest(contenidoIds.distinct(), maxIntentos)) }
+            .transformar { respuesta -> respuesta.mensaje to respuesta.asignaciones.map { it.aDominio() } }
+        return accion(r) { (mensaje, asignaciones) ->
+            reflejar { cache.guardarAsignaciones(curso, asignaciones) }
+            mensaje
+        }
+    }
 
     // =====================================================================
     // Experiencia del estudiante (RF-08, RF-09, RF-11, RN-03)
     // =====================================================================
 
-    /**
-     * TODO(E3-7d) El estudiante marca el material como revisado: POST estudiantes/{id}/contenidos/{id}/material-revisado.
-     *
-     * Exito: reflejar { cache.guardarSeguimiento(seguimiento) } y Resultado.ok. Error: su mensaje. SinConexion: mensaje
-     * claro y no se guarda (Opcional avanzado E3-8c: cache.marcarMaterialLocal + encolar la operación y avisar que se
-     * enviará al volver la red).
-     */
-    override suspend fun confirmarMaterialRevisado(estudianteId: String, contenidoId: String): Resultado =
-        TODO("E3-7d: confirmar material revisado en el servidor")
+    /** POST .../material-revisado (E3-7d). Sin conexión queda guardado en el dispositivo y en la cola (E3-8c). */
+    override suspend fun confirmarMaterialRevisado(estudianteId: String, contenidoId: String): Resultado {
+        val r = fuente.llamar { it.materialRevisado(estudianteId, contenidoId) }
+            .transformar { it.mensaje to it.seguimiento.aDominio() }
+        return when (r) {
+            is ApiResult.Exito -> {
+                val (mensaje, seguimiento) = r.datos
+                reflejar { cache.guardarSeguimiento(seguimiento) }
+                Resultado.ok(mensaje.ifBlank { MSG_MATERIAL_REVISADO })
+            }
+            is ApiResult.Error -> Resultado.error(r.mensaje)
+            is ApiResult.SinConexion ->
+                if (cache.marcarMaterialLocal(estudianteId, contenidoId)) {
+                    encolar(
+                        OperacionPendiente(
+                            tipo = OperacionPendiente.Tipo.MATERIAL_REVISADO,
+                            estudianteId = estudianteId,
+                            contenidoId = contenidoId
+                        )
+                    )
+                    Resultado.ok(MSG_GUARDADO_SIN_CONEXION)
+                } else {
+                    Resultado.error(sinConexionEnAccion(r.mensaje))
+                }
+        }
+    }
 
-    /**
-     * TODO(E3-7e) Respuesta a un desafío: POST estudiantes/{id}/actividades/{id}/respuestas con RespuestaRequest(alternativa).
-     *
-     * Exito: la respuesta trae esCorrecta y el seguimiento actualizado -> reflejar y RespuestaDesafio(esCorrecta).
-     * Error: RespuestaDesafio(null, mensaje del servidor). SinConexion: RespuestaDesafio(null, mensaje claro)
-     * (Opcional avanzado E3-8d: cache.registrarRespuestaLocal + encolar y RespuestaDesafio(correcta, aviso, guardadaSinConexion = true)).
-     */
-    override suspend fun responderDesafio(estudianteId: String, actividadId: String, alternativa: Int): RespuestaDesafio =
-        TODO("E3-7e: registrar la respuesta del desafío en el servidor")
+    /** POST .../respuestas (E3-7e). Sin conexión se registra en el dispositivo y se reenvía después (E3-8d). */
+    override suspend fun responderDesafio(estudianteId: String, actividadId: String, alternativa: Int): RespuestaDesafio {
+        val r = fuente.llamar { it.responderDesafio(estudianteId, actividadId, RespuestaRequest(alternativa)) }
+            .transformar { it.esCorrecta to it.seguimiento.aDominio() }
+        return when (r) {
+            is ApiResult.Exito -> {
+                val (esCorrecta, seguimiento) = r.datos
+                reflejar { cache.guardarSeguimiento(seguimiento) }
+                RespuestaDesafio(esCorrecta)
+            }
+            is ApiResult.Error -> RespuestaDesafio(null, r.mensaje)
+            is ApiResult.SinConexion -> {
+                val local = cache.registrarRespuestaLocal(estudianteId, actividadId, alternativa)
+                    ?: return RespuestaDesafio(null, sinConexionEnAccion(r.mensaje))
+                encolar(
+                    OperacionPendiente(
+                        tipo = OperacionPendiente.Tipo.RESPUESTA_DESAFIO,
+                        estudianteId = estudianteId,
+                        contenidoId = local.contenidoId,
+                        actividadId = actividadId,
+                        alternativa = alternativa
+                    )
+                )
+                RespuestaDesafio(local.esCorrecta, MSG_GUARDADO_SIN_CONEXION, guardadaSinConexion = true)
+            }
+        }
+    }
 
-    /**
-     * TODO(E3-7f) RN-03: evaluación final: POST estudiantes/{id}/contenidos/{id}/evaluacion con EvaluacionRequest(respuestas).
-     *
-     * El servidor cuenta los intentos: nunca se cuenta ni se guarda un intento sin conexión. Exito: reflejar el
-     * seguimiento y Resultado.ok(mensaje). Error 409 (sin intentos): su mensaje. SinConexion: Resultado.error con
-     * "... La evaluación final necesita conexión para respetar el máximo de intentos. No se registró ningún intento."
-     * Aceptación: con el máximo agotado se muestra el 409 y el contador de intentos de Room no cambia.
-     */
-    override suspend fun enviarEvaluacion(estudianteId: String, contenidoId: String, respuestas: Map<String, Int>): Resultado =
-        TODO("E3-7f: enviar la evaluación final al servidor (RN-03)")
+    /** POST .../evaluacion (E3-7f). RN-03: el servidor cuenta los intentos; sin conexión nunca se registra uno. */
+    override suspend fun enviarEvaluacion(estudianteId: String, contenidoId: String, respuestas: Map<String, Int>): Resultado {
+        val r = fuente.llamar { it.enviarEvaluacion(estudianteId, contenidoId, EvaluacionRequest(respuestas)) }
+            .transformar { it.mensaje to it.seguimiento.aDominio() }
+        return when (r) {
+            is ApiResult.Exito -> {
+                val (mensaje, seguimiento) = r.datos
+                reflejar { cache.guardarSeguimiento(seguimiento) }
+                Resultado.ok(mensaje)
+            }
+            is ApiResult.Error -> Resultado.error(r.mensaje)
+            is ApiResult.SinConexion -> Resultado.error("${r.mensaje} $MSG_EVALUACION_SIN_CONEXION")
+        }
+    }
 
     // =====================================================================
     // Resultados (RF-06) e informe (RF-12, RF-13)
     // =====================================================================
 
-    /**
-     * TODO(E3-7g) CSV de resultados generado por el servidor: GET cursos/{curso}/resultados.csv (ResponseBody).
-     * Devolver el texto con fuente.llamar { it.resultadosCsv(curso).string() }.
-     * Aceptación: el texto empieza con la fila de encabezados "Curso;Estudiante ID;..." y no está vacío.
-     */
+    /** GET cursos/{curso}/resultados.csv (E3-7g): el CSV lo arma el servidor. */
     override suspend fun descargarResultadosCsv(curso: String): ApiResult<String> =
-        TODO("E3-7g: pedir el CSV de resultados al servidor")
+        fuente.llamar { it.resultadosCsv(curso).string() }
 
-    /**
-     * TODO(E3-7h) Genera el informe del estudiante: POST estudiantes/{id}/informe. Exito: reflejar
-     * { cache.guardarInforme(informe) } y Resultado.ok(mensaje). Error: su mensaje (409 si el informe ya está validado).
-     */
-    override suspend fun generarInforme(estudianteId: String): Resultado =
-        TODO("E3-7h: generar el informe en el servidor")
+    /** POST estudiantes/{id}/informe (E3-7h). Un 409 indica que el informe ya está validado. */
+    override suspend fun generarInforme(estudianteId: String): Resultado {
+        val r = fuente.llamar { it.generarInforme(estudianteId) }.transformar { it.mensaje to it.informe.aDominio() }
+        return accion(r) { (mensaje, informe) ->
+            reflejar { cache.guardarInforme(informe) }
+            mensaje
+        }
+    }
 
-    /**
-     * TODO(E3-7i) Valida el informe: POST informes/{id}/validar. Exito: reflejar { cache.guardarInforme(informe) } y Resultado.ok(mensaje).
-     */
-    override suspend fun validarInforme(informeId: String): Resultado =
-        TODO("E3-7i: validar el informe en el servidor")
+    /** POST informes/{id}/validar (E3-7i). */
+    override suspend fun validarInforme(informeId: String): Resultado {
+        val r = fuente.llamar { it.validarInforme(informeId) }.transformar { it.mensaje to it.informe.aDominio() }
+        return accion(r) { (mensaje, informe) ->
+            reflejar { cache.guardarInforme(informe) }
+            mensaje
+        }
+    }
+
+    companion object {
+        const val MSG_MATERIAL_REVISADO = "Material revisado"
+        const val MSG_GUARDADO_SIN_CONEXION =
+            "Sin conexión: quedó guardado en el dispositivo y se enviará al servidor cuando vuelva la conexión."
+        const val MSG_EVALUACION_SIN_CONEXION =
+            "La evaluación final necesita conexión para respetar el máximo de intentos. No se registró ningún intento."
+        const val MSG_COPIA_NO_GUARDADA = "No se pudieron guardar los datos en el dispositivo."
+
+        private const val HTTP_SOLICITUD = 400
+        private val ERRORES_DEL_CLIENTE = 400..499
+        private val ERRORES_REINTENTABLES = setOf(401, 408, 429)
+    }
 }
