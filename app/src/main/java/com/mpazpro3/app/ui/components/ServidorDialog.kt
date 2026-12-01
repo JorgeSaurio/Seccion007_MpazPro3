@@ -11,9 +11,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.mpazpro3.app.domain.ReglasFormulario
 import com.mpazpro3.app.model.Resultado
 import com.mpazpro3.app.viewmodel.MpazProViewModel
 import kotlinx.coroutines.launch
@@ -90,8 +94,8 @@ fun ServidorDialog(viewModel: MpazProViewModel, onCerrar: () -> Unit) {
                         Text("Modo local (sin servidor)", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "Usa solo la base de datos del dispositivo, con las mismas reglas de negocio. Es un " +
-                                "respaldo para demostrar sin acceso al servicio. Los datos locales y los del " +
-                                "servidor son independientes: lo que crees en modo local no se envía al servidor.",
+                                    "respaldo para demostrar sin acceso al servicio. Los datos locales y los del " +
+                                    "servidor son independientes: lo que crees en modo local no se envía al servidor.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -125,7 +129,7 @@ fun ServidorDialog(viewModel: MpazProViewModel, onCerrar: () -> Unit) {
 
                 Text(
                     "Dirección de la API. En el emulador: http://10.0.2.2:3000/. " +
-                        "Con VS Code Port Forwarding, pega la URL https pública.",
+                            "Con VS Code Port Forwarding, pega la URL https pública.",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 OutlinedTextField(
@@ -136,8 +140,10 @@ fun ServidorDialog(viewModel: MpazProViewModel, onCerrar: () -> Unit) {
                         fallaLaPrueba = false
                     },
                     label = { Text("URL del servidor") },
+                    leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                    trailingIcon = { IconoEstadoCampo(ReglasFormulario.estadoCampo(texto, error)) },
                     isError = error != null,
-                    supportingText = { Text(error ?: "Ejemplo: http://192.168.1.20:3000/") },
+                    supportingText = apoyoCampo(error, "Ejemplo: http://192.168.1.20:3000/"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth()
