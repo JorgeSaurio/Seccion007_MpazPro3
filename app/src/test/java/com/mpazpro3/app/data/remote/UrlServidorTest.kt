@@ -1,8 +1,8 @@
 package com.mpazpro3.app.data.remote
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 /** Parte ya hecha: qué hosts pueden usar http (sin cifrar). Esta prueba pasa desde el inicio. */
@@ -25,49 +25,61 @@ class HostPermiteHttpTest {
     }
 }
 
-/**
- * TODO(E3-T4) Pruebas de UrlServidor.validar. Se completan después de E3-1.
- *
- * Casos que debe cubrir:
- *  1. "" y "   " -> Invalida(MSG_VACIA).
- *  2. "192.168.1.20:3000" (sin esquema) -> Valida("http://192.168.1.20:3000/").
- *  3. "https://MiServidor.dev/api" -> Valida("https://miservidor.dev/api/") (minúsculas y barra final).
- *  4. "http://miservidor.dev" -> Invalida(MSG_HTTP_PUBLICO); "http://10.0.2.2:3000" -> Valida.
- *  5. "ftp://x" -> Invalida(MSG_ESQUEMA).
- *  6. "http://usuario@10.0.2.2/", "http://10.0.2.2/?a=1" y "http://10.0.2.2/#x" -> Invalida(MSG_EXTRAS).
- *  7. Puerto fuera de rango ("http://10.0.2.2:70000/") -> Invalida(MSG_INVALIDA).
- *  8. normalizarOEmulador(null) y normalizarOEmulador("???") -> URL_EMULADOR.
- */
-@Ignore("E3: completar")
+/** E3-T4: validación y normalización de la dirección del servidor (UrlServidor.validar). */
 class UrlServidorTest {
 
+    private fun valida(url: String) = UrlServidor.Validacion.Valida(url)
+
+    private fun invalida(mensaje: String) = UrlServidor.Validacion.Invalida(mensaje)
+
     @Test
-    fun vacia_esInvalida() {
-        // TODO(E3-T4)
+    fun `vacia o solo espacios es invalida`() {
+        assertEquals(invalida(UrlServidor.MSG_VACIA), UrlServidor.validar(""))
+        assertEquals(invalida(UrlServidor.MSG_VACIA), UrlServidor.validar("   "))
     }
 
     @Test
-    fun sinEsquema_seCompletaSegunElHost() {
-        // TODO(E3-T4)
+    fun `sin esquema se completa con http en red local y con https en servidor publico`() {
+        assertEquals(valida("http://192.168.1.20:3000/"), UrlServidor.validar("192.168.1.20:3000"))
+        assertEquals(valida("https://miservidor.dev/"), UrlServidor.validar("miservidor.dev"))
     }
 
     @Test
-    fun https_seNormaliza() {
-        // TODO(E3-T4)
+    fun `https se normaliza a minusculas y con barra final unica`() {
+        assertEquals(valida("https://miservidor.dev/api/"), UrlServidor.validar("https://MiServidor.dev/api"))
+        assertEquals(valida("https://miservidor.dev/api/"), UrlServidor.validar("  HTTPS://miservidor.dev/api///  "))
     }
 
     @Test
-    fun httpPublico_seRechaza_yHttpLocal_seAcepta() {
-        // TODO(E3-T4)
+    fun `http hacia servidor publico se rechaza y hacia el emulador se acepta`() {
+        assertEquals(invalida(UrlServidor.MSG_HTTP_PUBLICO), UrlServidor.validar("http://miservidor.dev"))
+        assertEquals(valida("http://10.0.2.2:3000/"), UrlServidor.validar("http://10.0.2.2:3000"))
     }
 
     @Test
-    fun esquemaYExtras_seRechazan() {
-        // TODO(E3-T4)
+    fun `esquema distinto de http o https se rechaza`() {
+        assertEquals(invalida(UrlServidor.MSG_ESQUEMA), UrlServidor.validar("ftp://x"))
+        assertEquals(invalida(UrlServidor.MSG_ESQUEMA), UrlServidor.validar("javascript://10.0.2.2"))
     }
 
     @Test
-    fun puertoFueraDeRango_yFallback() {
-        // TODO(E3-T4)
+    fun `usuario parametros o fragmento se rechazan`() {
+        assertEquals(invalida(UrlServidor.MSG_EXTRAS), UrlServidor.validar("http://usuario@10.0.2.2/"))
+        assertEquals(invalida(UrlServidor.MSG_EXTRAS), UrlServidor.validar("http://10.0.2.2/?a=1"))
+        assertEquals(invalida(UrlServidor.MSG_EXTRAS), UrlServidor.validar("http://10.0.2.2/#x"))
+    }
+
+    @Test
+    fun `puerto fuera de rango o texto mal formado es invalido`() {
+        assertEquals(invalida(UrlServidor.MSG_INVALIDA), UrlServidor.validar("http://10.0.2.2:70000/"))
+        assertEquals(invalida(UrlServidor.MSG_INVALIDA), UrlServidor.validar("http://10.0.2.2 :3000"))
+        assertEquals(invalida(UrlServidor.MSG_INVALIDA), UrlServidor.validar("http://"))
+    }
+
+    @Test
+    fun `normalizarOEmulador usa la direccion del emulador si la entrada no sirve`() {
+        assertEquals(UrlServidor.URL_EMULADOR, UrlServidor.normalizarOEmulador(null))
+        assertEquals(UrlServidor.URL_EMULADOR, UrlServidor.normalizarOEmulador("???"))
+        assertEquals("https://miservidor.dev/", UrlServidor.normalizarOEmulador("https://miservidor.dev"))
     }
 }

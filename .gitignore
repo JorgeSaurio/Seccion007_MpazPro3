@@ -10,5 +10,8 @@ captures/
 .cxx/
 .DS_Store
 
-# Llave de evaluación: la pauta pide incluir el .jks, el APK firmado y su configuración en el repositorio
 local.properties
+
+# Contraseñas de la firma del APK: nunca al repositorio. La pauta sí pide subir la llave .jks
+# (exclusiva de esta entrega), el APK firmado y la configuración de build.gradle.kts.
+keystore.properties
