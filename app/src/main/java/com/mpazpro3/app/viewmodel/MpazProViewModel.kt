@@ -1,12 +1,13 @@
 package com.mpazpro3.app.viewmodel
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
-import com.mpazpro3.app.BuildConfig
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.mpazpro3.app.data.AppContenedor
+import com.mpazpro3.app.data.DependenciasApp
 import com.mpazpro3.app.data.EstadoSync
-import com.mpazpro3.app.data.RespuestaDesafio
 import com.mpazpro3.app.data.ResultadoLogin
 import com.mpazpro3.app.data.remote.ApiResult
 import com.mpazpro3.app.data.remote.UrlServidor
@@ -52,22 +53,19 @@ import kotlinx.coroutines.launch
  *
  * Modo local / modo servidor: el ViewModel no sabe de dónde vienen los datos. Usa una única fuente,
  * SelectorFuente, que en cada operación consulta el interruptor "Modo local" (preferencia persistente; la
- * pantalla Servidor lo cambia). Modo local = solo Room (RepositorioLocal), como antes de la Experiencia 3.
- * Modo servidor = el ingreso, la descarga de datos y cada acción que modifica datos pasan por
- * RepositorioSincronizado (la API es la fuente de verdad y Room queda como copia). Lo que falta implementar
- * está en data/remote/ y en RepositorioSincronizado, marcado con TODO(E3-n); este archivo ya trae las ramas
- * listas. BuildConfig.USAR_API solo define el valor INICIAL del interruptor (false = modo local). Cada modo
- * tiene su propia base Room: lo creado en modo local no se envía al servidor ni se mezcla con sus datos.
+ * pantalla Servidor lo cambia). Modo local = solo Room (RepositorioLocal). Modo servidor = el ingreso, la
+ * descarga de datos y cada acción que modifica datos pasan por RepositorioSincronizado (la API es la fuente
+ * de verdad y Room queda como copia). Cada modo tiene su propia base Room.
+ *
+ * Recibe sus dependencias por constructor ([DependenciasApp]): en la app las entrega AppContenedor
+ * mediante [Fabrica]; en las pruebas unitarias, una versión en memoria (MpazProViewModelTest).
  *
  * Los datos salen de Room como StateFlow: cuando algo cambia en la base, todas las pantallas que
  * lo observan se vuelven a dibujar solas. Las funciones de lectura (contenidosFiltrados,
  * progreso, respuestasDe…) calculan sobre el valor actual; la pantalla las llama dentro de
  * remember(...) con los StateFlow que observa, para recalcular cuando cambian.
  */
-class MpazProViewModel(application: Application) : AndroidViewModel(application) {
-
-    /** Piezas de la capa de datos: las dos bases Room, la API, el interruptor de modo y el selector. */
-    private val contenedor = AppContenedor.obtener(application)
+class MpazProViewModel(private val contenedor: DependenciasApp) : ViewModel() {
 
     /** Única fuente de datos: lecturas (Room del modo activo) y escrituras (modo servidor o local, según el interruptor). */
     private val fuente = contenedor.fuente
@@ -78,17 +76,6 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     /** Ejecuta el bloque en el alcance del ViewModel: la escritura termina aunque la pantalla se cierre. */
     private suspend fun <T> enSegundoPlano(bloque: suspend () -> T): T =
         viewModelScope.async { bloque() }.await()
-
-    /**
-     * Como [enSegundoPlano], pero si la fuente del modo servidor todavía tiene un TODO(E3-n) sin completar
-     * (NotImplementedError) lo explica con [alFaltar] en vez de cerrar la app.
-     */
-    private suspend fun <T> conTodoPendiente(alFaltar: (String) -> T, bloque: suspend () -> T): T =
-        try {
-            enSegundoPlano(bloque)
-        } catch (e: NotImplementedError) {
-            alFaltar("Falta completar la Experiencia 3 (${e.message}).")
-        }
 
     // =====================================================================
     // Autenticación (RF-00, RNF-08)
@@ -119,10 +106,6 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: NotImplementedError) {
-            // Un TODO(E3-n) todavía sin completar: se muestra en pantalla en vez de cerrar la app.
-            _erroresLogin.value = ErroresLogin(general = "Falta completar la Experiencia 3 (${e.message}).")
-            return false
         } catch (e: Exception) {
             _erroresLogin.value = ErroresLogin(general = "No se pudo ingresar. Inténtalo de nuevo.")
             return false
@@ -161,13 +144,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     fun logout() {
         // Se toma la fuente AHORA: aunque el modo cambie enseguida, la sesión se cierra en la fuente donde se abrió.
         val abierta = fuente.actual()
-        viewModelScope.launch {
-            try {
-                abierta.cerrarSesion()
-            } catch (e: NotImplementedError) {
-                // TODO(E3-9b) todavía sin completar: la sesión local ya se cerró.
-            }
-        }
+        viewModelScope.launch { abierta.cerrarSesion() }
         _usuarioActivo.value = null
         _erroresLogin.value = ErroresLogin()
         _contenidoSeleccionadoId.value = null
@@ -175,7 +152,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // =====================================================================
-    // Conexión con el servidor (Experiencia 3): sincronización, avisos y dirección
+    // Conexión con el servidor: sincronización, avisos y dirección
     // =====================================================================
 
     /** Estado de la última sincronización (cargando, sin conexión, error). Siempre Inactivo en modo local. */
@@ -206,17 +183,9 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Borra lo creado en modo local y vuelve a los datos de ejemplo (no toca los datos del servidor). */
-    suspend fun restablecerDatosLocales(): Resultado = enSegundoPlano { contenedor.local.restablecerDatos() }
+    suspend fun restablecerDatosLocales(): Resultado = enSegundoPlano { contenedor.restablecerDatosLocales() }
 
-    /** Dirección en uso: la guardada en la pantalla Servidor o, mientras falte E3-1, API_BASE_URL. */
-    private fun urlInicial(): String =
-        try {
-            contenedor.configuracion.url
-        } catch (e: NotImplementedError) {
-            BuildConfig.API_BASE_URL
-        }
-
-    private val _urlServidor = MutableStateFlow(urlInicial())
+    private val _urlServidor = MutableStateFlow(contenedor.configuracion.url)
 
     /** Dirección del servidor que muestra el login. */
     val urlServidor: StateFlow<String> = _urlServidor.asStateFlow()
@@ -224,11 +193,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     private var ultimaSincronizacion = 0L
 
     private suspend fun sincronizarAhora(usuario: Usuario) {
-        try {
-            enSegundoPlano { fuente.sincronizar(usuario) }
-        } catch (e: NotImplementedError) {
-            fuente.publicarAviso("Falta completar la Experiencia 3 (${e.message}).")
-        }
+        enSegundoPlano { fuente.sincronizar(usuario) }
         ultimaSincronizacion = System.currentTimeMillis()
     }
 
@@ -250,28 +215,18 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
         (UrlServidor.validar(entrada) as? UrlServidor.Validacion.Invalida)?.mensaje
 
     /** Guarda la dirección del servidor (sin recompilar); las siguientes llamadas ya la usan. */
-    fun guardarUrlServidor(entrada: String): Resultado {
-        val validacion = try {
-            contenedor.configuracion.guardar(entrada)
-        } catch (e: NotImplementedError) {
-            return Resultado.error("Falta completar la Experiencia 3 (${e.message}).")
-        }
-        return when (validacion) {
+    fun guardarUrlServidor(entrada: String): Resultado =
+        when (val validacion = contenedor.configuracion.guardar(entrada)) {
             is UrlServidor.Validacion.Valida -> {
                 _urlServidor.value = validacion.url
                 Resultado.ok("Servidor guardado: ${validacion.url}")
             }
             is UrlServidor.Validacion.Invalida -> Resultado.error(validacion.mensaje)
         }
-    }
 
     /** Vuelve a la dirección inicial (API_BASE_URL) y la devuelve. */
     fun restablecerUrlServidor(): String {
-        val url = try {
-            contenedor.configuracion.restablecer()
-        } catch (e: NotImplementedError) {
-            BuildConfig.API_BASE_URL
-        }
+        val url = contenedor.configuracion.restablecer()
         _urlServidor.value = url
         return url
     }
@@ -281,13 +236,21 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
         return when (val validacion = UrlServidor.validar(entrada)) {
             is UrlServidor.Validacion.Invalida -> Resultado.error(validacion.mensaje)
             is UrlServidor.Validacion.Valida ->
-                conTodoPendiente({ Resultado.error(it) }) { probarServidor(contenedor.servicioDePrueba(validacion.url)) }
+                enSegundoPlano { probarServidor(contenedor.servicioDePrueba(validacion.url)) }
         }
     }
 
-    private companion object {
+    companion object {
         /** No se repite la descarga si la anterior fue hace menos de este tiempo. */
-        const val INTERVALO_MINIMO_MS = 5_000L
+        private const val INTERVALO_MINIMO_MS = 5_000L
+
+        /** Crea el ViewModel con las dependencias reales de la app (AppNavigation la usa). */
+        val Fabrica = viewModelFactory {
+            initializer {
+                val aplicacion = requireNotNull(this[APPLICATION_KEY]) { "Falta la Application para crear el ViewModel." }
+                MpazProViewModel(AppContenedor.obtener(aplicacion))
+            }
+        }
     }
 
     private fun permitido(accion: Accion): Boolean = ReglasAcceso.puede(_usuarioActivo.value?.perfil, accion)
@@ -357,13 +320,13 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     /** RF-01: UTP aprueba el contenido y deja su observación (opcional). Aplica RN-04. */
     suspend fun aprobarContenido(contenidoId: String, observacion: String): Resultado {
         if (!permitido(Accion.REVISAR_CONTENIDOS)) return sinPermiso
-        return conTodoPendiente({ Resultado.error(it) }) { fuente.aprobarContenido(contenidoId, observacion.trim()) }
+        return enSegundoPlano { fuente.aprobarContenido(contenidoId, observacion.trim()) }
     }
 
     /** RF-01: UTP rechaza el contenido; el motivo es obligatorio. */
     suspend fun rechazarContenido(contenidoId: String, observacion: String): Resultado {
         if (!permitido(Accion.REVISAR_CONTENIDOS)) return sinPermiso
-        return conTodoPendiente({ Resultado.error(it) }) { fuente.rechazarContenido(contenidoId, observacion.trim()) }
+        return enSegundoPlano { fuente.rechazarContenido(contenidoId, observacion.trim()) }
     }
 
     // =====================================================================
@@ -377,7 +340,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     /** RF-04 y RF-05: asigna los contenidos al curso con el máximo de intentos de la evaluación final. */
     suspend fun asignarAlCurso(curso: String, contenidoIds: List<String>, maxIntentos: Int): Resultado {
         if (!permitido(Accion.PLANIFICAR_CURSO)) return sinPermiso
-        return conTodoPendiente({ Resultado.error(it) }) { fuente.asignarAlCurso(curso, contenidoIds, maxIntentos) }
+        return enSegundoPlano { fuente.asignarAlCurso(curso, contenidoIds, maxIntentos) }
     }
 
     fun asignacionesDelCurso(curso: String): List<Asignacion> =
@@ -407,7 +370,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
      */
     suspend fun descargarResultados(curso: String): String? {
         if (!permitido(Accion.VER_RESULTADOS)) return null
-        when (val r = conTodoPendiente<ApiResult<String>>({ ApiResult.Error(0, it) }) { fuente.descargarResultadosCsv(curso) }) {
+        when (val r = enSegundoPlano { fuente.descargarResultadosCsv(curso) }) {
             is ApiResult.Exito -> return r.datos
             is ApiResult.Error -> {
                 fuente.publicarAviso(r.mensaje)
@@ -443,13 +406,13 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     /** RF-12: genera el informe en BORRADOR. Un informe VALIDADO no se regenera. */
     suspend fun generarInforme(estudianteId: String): Resultado {
         if (!permitido(Accion.GESTIONAR_INFORMES)) return sinPermiso
-        return conTodoPendiente({ Resultado.error(it) }) { fuente.generarInforme(estudianteId) }
+        return enSegundoPlano { fuente.generarInforme(estudianteId) }
     }
 
     /** RF-13: BORRADOR -> VALIDADO. */
     suspend fun validarInforme(informeId: String): Resultado {
         if (!permitido(Accion.GESTIONAR_INFORMES)) return sinPermiso
-        return conTodoPendiente({ Resultado.error(it) }) { fuente.validarInforme(informeId) }
+        return enSegundoPlano { fuente.validarInforme(informeId) }
     }
 
     // =====================================================================
@@ -470,7 +433,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
     /** RF-11: guarda que el estudiante terminó de revisar el material. */
     suspend fun confirmarMaterialRevisado(estudianteId: String, contenidoId: String): Resultado {
         if (!esEstudianteActivo(estudianteId)) return sinPermiso
-        return conTodoPendiente({ Resultado.error(it) }) { fuente.confirmarMaterialRevisado(estudianteId, contenidoId) }
+        return enSegundoPlano { fuente.confirmarMaterialRevisado(estudianteId, contenidoId) }
     }
 
     /** RF-08: desafíos del contenido (sin la evaluación final) de fácil a difícil. */
@@ -484,9 +447,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
      */
     suspend fun responderDesafio(estudianteId: String, actividad: Actividad, alternativa: Int): Boolean? {
         if (!esEstudianteActivo(estudianteId)) return null
-        val respuesta = conTodoPendiente({ RespuestaDesafio(null, it) }) {
-            fuente.responderDesafio(estudianteId, actividad.id, alternativa)
-        }
+        val respuesta = enSegundoPlano { fuente.responderDesafio(estudianteId, actividad.id, alternativa) }
         respuesta.mensaje?.let { fuente.publicarAviso(it) }
         return respuesta.esCorrecta
     }
@@ -518,7 +479,7 @@ class MpazProViewModel(application: Application) : AndroidViewModel(application)
      */
     suspend fun enviarEvaluacion(estudianteId: String, contenidoId: String, respuestas: Map<String, Int>): Resultado {
         if (!esEstudianteActivo(estudianteId)) return sinPermiso
-        return conTodoPendiente({ Resultado.error(it) }) { fuente.enviarEvaluacion(estudianteId, contenidoId, respuestas) }
+        return enSegundoPlano { fuente.enviarEvaluacion(estudianteId, contenidoId, respuestas) }
     }
 
     /**
