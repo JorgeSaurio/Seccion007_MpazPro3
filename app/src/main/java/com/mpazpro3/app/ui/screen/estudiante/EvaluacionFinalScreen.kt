@@ -1,5 +1,6 @@
 package com.mpazpro3.app.ui.screen.estudiante
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,18 +34,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.mpazpro3.app.domain.ReglasEvaluacion
+import com.mpazpro3.app.domain.ReglasNotificacion
 import com.mpazpro3.app.model.Resultado
 import com.mpazpro3.app.navigation.Rutas
 import com.mpazpro3.app.ui.components.BarraSuperior
 import com.mpazpro3.app.ui.components.MensajeResultado
 import com.mpazpro3.app.ui.components.PantallaCentrada
+import com.mpazpro3.app.ui.components.notificarLogro
 import com.mpazpro3.app.ui.components.vibrarConfirmacion
 import com.mpazpro3.app.viewmodel.MpazProViewModel
 import kotlinx.coroutines.launch
 
 /**
  * RF-09 y RN-03: evaluación final con un máximo de intentos definido por el docente. El botón
- * se bloquea cuando no quedan intentos y el ViewModel vuelve a verificarlo al enviar.
+ * se bloquea cuando no quedan intentos y el ViewModel vuelve a verificarlo al enviar. Al terminar
+ * se muestra un diálogo y, si el estudiante activó los avisos, una notificación de logro.
  */
 @Composable
 fun EvaluacionFinalScreen(navController: NavHostController, viewModel: MpazProViewModel) {
@@ -64,6 +68,8 @@ fun EvaluacionFinalScreen(navController: NavHostController, viewModel: MpazProVi
     var resultado by remember(contenidoId) { mutableStateOf<Resultado?>(null) }
     var finalizada by remember(contenidoId) { mutableStateOf<Resultado?>(null) }
     var errorIncompleta by remember(contenidoId) { mutableStateOf(false) }
+
+    val asignatura = remember(contenidoId) { viewModel.contenidoPorId(contenidoId)?.asignatura?.etiqueta }
 
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -136,6 +142,7 @@ fun EvaluacionFinalScreen(navController: NavHostController, viewModel: MpazProVi
                                         val r = viewModel.enviarEvaluacion(estudianteId, contenidoId.orEmpty(), respuestas)
                                         if (r.exito) {
                                             vibrarConfirmacion(contexto)
+                                            avisarEvaluacionTerminada(contexto, contenidoId.orEmpty(), asignatura, r)
                                             finalizada = r
                                         } else {
                                             resultado = r
@@ -165,4 +172,13 @@ fun EvaluacionFinalScreen(navController: NavHostController, viewModel: MpazProVi
             )
         }
     }
+}
+
+/** RF-11: además del diálogo, deja la confirmación de finalización en la barra de notificaciones. */
+private fun avisarEvaluacionTerminada(contexto: Context, contenidoId: String, asignatura: String?, resultado: Resultado) {
+    notificarLogro(
+        contexto,
+        ReglasNotificacion.idNotificacion(contenidoId),
+        ReglasNotificacion.avisoEvaluacionTerminada(asignatura, resultado.mensaje)
+    )
 }
