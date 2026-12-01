@@ -9,11 +9,12 @@ desafíos y rinde una evaluación final con intentos limitados. Todos los datos 
 
 | Integrante | Cuenta de GitHub | Aporte en la entrega 3 |
 |---|---|---|
-| Fran (completar apellido) | `@completar` | Segundo recurso nativo: notificación de logro con permiso en tiempo de ejecución; reglas de respaldo de datos; ViewModel con dependencias inyectadas y sus pruebas unitarias. |
-| Felipe (completar apellido) | `@completar` | Animación entre desafíos y barra de progreso; validación por campo con íconos; pruebas de lectura desde Room; repositorio del modo servidor (API + copia en Room + cola sin conexión). |
-| Jorge (completar apellido) | `@completar` | Corrección del build, firma del APK con R8, capa remota Retrofit (cliente, errores, mapeadores, URL del servidor), README y cobertura de pruebas. |
+| Jorge Soto | `JorgeSaurio` | Corrección del build, firma del APK con R8, capa remota Retrofit (cliente, errores, mapeadores, URL del servidor), README y cobertura de pruebas. |
+| Felipe Contreras | `FelixTC-C` | Animación entre desafíos y barra de progreso; validación por campo con íconos; pruebas de lectura desde Room; repositorio del modo servidor (API + copia en Room + cola sin conexión). |
+| Francisca Saavedra | `fraanmsm-cloud` | Segundo recurso nativo: notificación de logro con permiso en tiempo de ejecución; reglas de respaldo de datos; ViewModel con dependencias inyectadas y sus pruebas unitarias. |
 
-Cada integrante sube sus cambios **con su propia cuenta de Git** (ver "Control de versiones").
+Cada integrante sube sus cambios **con su propia cuenta de Git** (ver "Control de versiones"). Excepción: la parte
+de Felipe (PR #4) la subió Jorge desde su cuenta por una emergencia de Felipe; el contenido es el trabajo de Felipe.
 
 ## Funcionalidades
 
@@ -148,7 +149,9 @@ El repositorio contiene la llave `.jks` de esta entrega (lo pide la pauta) pero 
 El build release aplica **R8** (minificación y reducción de recursos) con las reglas de `app/proguard-rules.pro`.
 Versión actual: `versionName 1.1.0`, `versionCode 2`.
 
-Capturas (agregar antes de entregar): `docs/captura-apk-firmado.png` y `docs/captura-jks.png`.
+APK firmado de esta entrega: [`apk/mpazpro3-1.1.0-release.apk`](apk/mpazpro3-1.1.0-release.apk).
+
+Capturas de la firma: [APK firmado](docs/captura-apk-firmado.png) · [llave .jks](docs/captura-jks.png).
 
 ## Control de versiones
 
@@ -161,6 +164,18 @@ git config user.email "correo-de-su-cuenta-github@ejemplo.com"
 ```
 
 Mensajes con Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
+
+Integración de la entrega 3 (en este orden, porque cada parte depende de la anterior):
+
+| PR | Rama | Contenido |
+|---|---|---|
+| #3 | `fix/build-firma-url` | Jorge: build, R8, firma y capa remota (sin esto el proyecto no compila). |
+| #4 | `feature/animaciones-validacion` | Felipe (subido por Jorge): animaciones, validación con íconos y repositorio del modo servidor. |
+| #6 | `fix/integracion-felipe` | Corrección de cuatro archivos mal copiados en el PR #4. |
+| #7 | `feature/notificaciones-logro` | Fran: notificación de logro, respaldo de datos y pruebas del ViewModel. |
+| #8 | `fix/room-version` | Versión 2 de la base Room: la app ya no se cierra en equipos con una versión anterior instalada. |
+
+La versión de la entrega 2 quedó marcada con el tag `entrega2`.
 
 ## Material didáctico y orígenes (RNF-05)
 
