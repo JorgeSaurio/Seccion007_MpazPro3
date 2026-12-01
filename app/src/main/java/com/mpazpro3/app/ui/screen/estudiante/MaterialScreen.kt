@@ -1,106 +1,112 @@
 package com.mpazpro3.app.ui.screen.estudiante
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.mpazpro3.app.navigation.Rutas
 import com.mpazpro3.app.ui.components.BarraSuperior
+import com.mpazpro3.app.ui.components.PantallaCentrada
+import com.mpazpro3.app.ui.components.ReproductorAudio
+import com.mpazpro3.app.ui.components.audioDelRecurso
+import com.mpazpro3.app.ui.components.imagenDelRecurso
 import com.mpazpro3.app.viewmodel.MpazProViewModel
+import kotlinx.coroutines.launch
 
 /**
- * Material de estudio del contenido elegido: explicación, imagen, audio de apoyo, ejemplo e
- * instrucciones. RF: "consultar el material asignado".
- *
- * TODO(equipo):
- *  - Mostrar la imagen real del recurso (hoy es un recuadro de ejemplo).
- *  - Reproducir el audio de apoyo (por ejemplo con MediaPlayer y un archivo en res/raw).
- *    RNF: el audio complementa la lectura, no la reemplaza.
- *  - confirmarMaterialRevisado() todavía no guarda el avance.
+ * RF-07: material didáctico del contenido (imagen, explicación, ejemplo, instrucciones y audio
+ * de apoyo opcional). Al terminar, el estudiante confirma que lo revisó y pasa a los desafíos.
  */
 @Composable
 fun MaterialScreen(navController: NavHostController, viewModel: MpazProViewModel) {
-    val contenidoId by viewModel.contenidoSeleccionadoId.collectAsState()
     val usuario by viewModel.usuarioActivo.collectAsState()
-    val contenido = viewModel.contenidoPorId(contenidoId)
-    val recursos = viewModel.recursosDe(contenidoId)
+    val contenidoId by viewModel.contenidoSeleccionadoId.collectAsState()
+    val contenidos by viewModel.contenidos.collectAsState()
+    val contenido = contenidos.find { it.id == contenidoId }
+    val alcance = rememberCoroutineScope()
+    var confirmar by remember { mutableStateOf(false) }
 
-    Scaffold(topBar = { BarraSuperior(contenido?.asignatura?.etiqueta ?: "Material", navController) }) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (recursos.isEmpty()) {
-                Text("Todavía no hay material para este contenido.", style = MaterialTheme.typography.bodyLarge)
+    Scaffold(topBar = { BarraSuperior("Material de estudio", navController) }) { padding ->
+        PantallaCentrada(padding) {
+            if (contenido == null) {
+                Text("Contenido no encontrado.", style = MaterialTheme.typography.bodyLarge)
+                return@PantallaCentrada
             }
+            Text(contenido.unidad, style = MaterialTheme.typography.headlineSmall)
 
+            val recursos = viewModel.recursosDe(contenido.id)
+            if (recursos.isEmpty()) {
+                Text("Este contenido todavía no tiene material.", style = MaterialTheme.typography.bodyLarge)
+            }
             recursos.forEach { recurso ->
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(recurso.titulo, style = MaterialTheme.typography.headlineSmall)
-                        Text(recurso.explicacion, style = MaterialTheme.typography.bodyLarge)
-
-                        if (recurso.descripcionImagen != null) {
-                            Box(
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(recurso.titulo, style = MaterialTheme.typography.titleMedium)
+                        imagenDelRecurso(recurso.id)?.let { imagen ->
+                            Image(
+                                painter = painterResource(imagen),
+                                contentDescription = recurso.descripcionImagen,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(140.dp)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(recurso.descripcionImagen, style = MaterialTheme.typography.bodyMedium)
-                            }
+                                    .height(180.dp)
+                            )
                         }
-
-                        if (recurso.audioDisponible) {
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { /* TODO(equipo): reproducir el audio de apoyo */ }
-                            ) { Text("Escuchar audio de apoyo") }
-                        }
-
-                        Text("Ejemplo", style = MaterialTheme.typography.titleMedium)
-                        Text(recurso.ejemplo, style = MaterialTheme.typography.bodyLarge)
-                        Text("Instrucciones", style = MaterialTheme.typography.titleMedium)
-                        Text(recurso.instrucciones, style = MaterialTheme.typography.bodyLarge)
+                        audioDelRecurso(recurso.id)?.let { ReproductorAudio(it) }
+                        Text(recurso.explicacion, style = MaterialTheme.typography.bodyLarge)
+                        Text("Ejemplo", style = MaterialTheme.typography.titleSmall)
+                        Text(recurso.ejemplo, style = MaterialTheme.typography.bodyMedium)
+                        Text("¿Qué tienes que hacer?", style = MaterialTheme.typography.titleSmall)
+                        Text(recurso.instrucciones, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
 
             Button(
+                onClick = { confirmar = true },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
-                onClick = {
-                    val id = contenidoId
-                    if (id != null) viewModel.confirmarMaterialRevisado(usuario?.id.orEmpty(), id)
-                    navController.navigate(Rutas.ESTUDIANTE_DESAFIOS)
-                }
-            ) { Text("¡Listo! Ir a los desafíos", style = MaterialTheme.typography.titleMedium) }
+                    .height(56.dp)
+            ) { Text("¡Listo! Ir a los desafíos") }
+        }
+
+        if (confirmar && contenido != null) {
+            AlertDialog(
+                onDismissRequest = { confirmar = false },
+                title = { Text("¿Ya revisaste el material?") },
+                text = { Text("Puedes volver a leerlo cuando quieras.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmar = false
+                        alcance.launch {
+                            viewModel.confirmarMaterialRevisado(usuario?.id.orEmpty(), contenido.id)
+                            navController.navigate(Rutas.EST_DESAFIOS)
+                        }
+                    }) { Text("Sí, continuar") }
+                },
+                dismissButton = { TextButton(onClick = { confirmar = false }) { Text("Seguir leyendo") } }
+            )
         }
     }
 }

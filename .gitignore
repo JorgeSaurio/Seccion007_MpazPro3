@@ -1,10 +1,14 @@
+# Android / Gradle
 *.iml
 .gradle/
-/local.properties
-/.idea/
-.DS_Store
-/build/
-/captures/
+.idea/
+.kotlin/
+build/
+app/build/
+captures/
 .externalNativeBuild/
 .cxx/
-app/build/
+.DS_Store
+
+# Llave de evaluación: la pauta pide incluir el .jks, el APK firmado y su configuración en el repositorio
+local.properties
