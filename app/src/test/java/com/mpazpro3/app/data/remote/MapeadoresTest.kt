@@ -1,50 +1,74 @@
 package com.mpazpro3.app.data.remote
 
-import org.junit.Ignore
+import com.mpazpro3.app.data.DatosIniciales
+import com.mpazpro3.app.model.EstadoValidacion
+import com.mpazpro3.app.model.InformeDocente
+import com.mpazpro3.app.model.Perfil
+import com.mpazpro3.app.model.RecursoDidactico
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/**
- * TODO(E3-T3) Pruebas de los mapeadores DTO <-> modelo. Se completan después de E3-4.
- *
- * Casos que debe cubrir (usa los datos de ejemplo de DatosIniciales para armar los objetos):
- *  1. Contenido: contenido.aDto().aDominio() == contenido, con codigoOA nulo y con valor.
- *  2. Actividad: conserva alternativas (texto y esCorrecta), dificultad, orden y esEvaluacionFinal.
- *  3. Seguimiento: conserva material revisado, intentos usados, estado y la lista de respuestas.
- *  4. Informe: conserva fortalezas, aspectos a reforzar y estado (BORRADOR / VALIDADO).
- *  5. Usuario: UsuarioDto("U1", ..., perfil = "DOCENTE").aDominio("hash") -> Perfil.DOCENTE con el hash recibido.
- *  6. Un valor desconocido (asignatura = "ARTE", estado = "ARCHIVADO") lanza IllegalArgumentException, y
- *     ApiResult.Exito(dto).transformar { it.aDominio() } la convierte en Error(0, ErroresApi.MSG_RESPUESTA_INVALIDA).
- */
-@Ignore("E3: completar")
+/** E3-T3: los mapeadores DTO <-> modelo hacen ida y vuelta sin perder datos. */
 class MapeadoresTest {
 
     @Test
-    fun contenido_idaYVuelta() {
-        // TODO(E3-T3)
+    fun `contenido ida y vuelta con y sin codigo OA`() {
+        DatosIniciales.contenidos.forEach { contenido ->
+            assertEquals(contenido, contenido.aDto().aDominio())
+            assertEquals(contenido.copy(codigoOA = null), contenido.copy(codigoOA = null).aDto().aDominio())
+        }
     }
 
     @Test
-    fun actividad_conservaLasAlternativas() {
-        // TODO(E3-T3)
+    fun `actividad conserva alternativas dificultad orden y tipo`() {
+        DatosIniciales.actividades.forEach { assertEquals(it, it.aDto().aDominio()) }
+        val e1 = DatosIniciales.actividades.first { it.id == "E1" }.aDto()
+        assertEquals(true, e1.esEvaluacionFinal)
+        assertEquals("MEDIO", e1.dificultad)
     }
 
     @Test
-    fun seguimiento_conservaLasRespuestas() {
-        // TODO(E3-T3)
+    fun `seguimiento conserva material intentos estado y respuestas`() {
+        DatosIniciales.seguimientos.forEach { assertEquals(it, it.aDto().aDominio()) }
     }
 
     @Test
-    fun informe_conservaListasYEstado() {
-        // TODO(E3-T3)
+    fun `informe conserva listas y estado`() {
+        val informe = InformeDocente(
+            id = "INF-EST-002", estudianteId = "EST-002", rendimiento = "5 de 6 correctas",
+            fortalezas = listOf("Respondió bien centenas"), aspectosAReforzar = listOf("Practicar comparar números"),
+            fecha = "29-11-2026", estado = EstadoValidacion.VALIDADO
+        )
+
+        assertEquals(informe, informe.aDto().aDominio())
+        assertEquals("VALIDADO", informe.aDto().estado)
     }
 
     @Test
-    fun usuario_usaElHashRecibidoYElPerfil() {
-        // TODO(E3-T3)
+    fun `usuario usa el hash recibido y el perfil y nunca envia la clave`() {
+        val usuario = UsuarioDto("U2", "Docente", "docente@mpazpro3.cl", "DOCENTE", "3° básico A").aDominio("hash-local")
+
+        assertEquals(Perfil.DOCENTE, usuario.perfil)
+        assertEquals("hash-local", usuario.claveHash)
+        assertEquals(UsuarioDto("U2", "Docente", "docente@mpazpro3.cl", "DOCENTE", "3° básico A"), usuario.aDto())
     }
 
     @Test
-    fun valorDesconocido_esRespuestaInvalida() {
-        // TODO(E3-T3)
+    fun `recurso asignacion y estudiante ida y vuelta`() {
+        val recurso = RecursoDidactico("R1", "C2", "t", "e", "ej", "i", null, true)
+        assertEquals(recurso, recurso.aDto().aDominio())
+        DatosIniciales.asignaciones.forEach { assertEquals(it, it.aDto().aDominio()) }
+        DatosIniciales.estudiantes.forEach { assertEquals(it, it.aDto().aDominio()) }
+    }
+
+    @Test
+    fun `un valor desconocido del servidor es respuesta invalida y no cierra la app`() {
+        assertThrows(IllegalArgumentException::class.java) { ContenidoDto(asignatura = "ARTE", estado = "PENDIENTE").aDominio() }
+        assertThrows(IllegalArgumentException::class.java) { SeguimientoDto(estado = "ARCHIVADO").aDominio() }
+
+        val resultado = ApiResult.Exito(ContenidoDto(asignatura = "MATEMATICA", estado = "ARCHIVADO")).transformar { it.aDominio() }
+
+        assertEquals(ApiResult.Error(0, ErroresApi.MSG_RESPUESTA_INVALIDA), resultado)
     }
 }

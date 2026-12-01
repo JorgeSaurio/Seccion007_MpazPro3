@@ -1,40 +1,21 @@
 package com.mpazpro3.app.data.remote
 
+import java.net.InetAddress
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 
 /**
- * TODO(E3-T1) Pruebas del ApiService REAL (Retrofit + OkHttp + Gson) contra un servidor simulado (MockWebServer).
- * Se completan en la Parte 4 de la guía, después de E3-2 y E3-3. Para activarlas, quita el @Ignore de la clase.
- *
- * Cada caso: encolar una respuesta en [servidor], llamar con [llamar] y comprobar el ApiResult y, cuando
- * corresponda, la petición recibida (servidor.takeRequest(): método, ruta, encabezados y cuerpo).
- *
- * Casos que debe cubrir (mínimo 15 entre este archivo y los demás de capa remota y repositorio):
- *  1.  salud: 200 {"estado":"ok",...} -> Exito y la ruta pedida es /health.
- *  2.  login: envía el cuerpo {"usuario":..,"clave":..} por POST /auth/login y lee token y usuario.
- *  3.  contenidos con filtros: ?asignatura=MATEMATICA llega en la ruta; lista vacía [] es Exito.
- *  4.  asignar: el curso va codificado en la ruta (PUT /cursos/3%C2%B0A/asignaciones) y el cuerpo lleva contenidoIds y maxIntentos.
- *  5.  con sesion.token = "abc" la petición lleva "Authorization: Bearer abc"; sin sesión no lleva el encabezado.
- *  6.  400 con {"error":"..."} -> Error(400, mensaje del servidor).
- *  7.  401 -> Error(401, ...) (sesión inválida).
- *  8.  403 sin cuerpo -> Error(403, ErroresApi.MSG_SIN_PERMISO).
- *  9.  404 -> Error(404, ...).
- *  10. 409 con {"error":"...","campo":"..."} -> Error(409, mensaje, campo) (reglas RN-02/03/04).
- *  11. 422 con campo -> Error(422, mensaje, campo).
- *  12. 500 con cuerpo HTML -> Error(500, ErroresApi.MSG_SERVIDOR) sin lanzar excepciones.
- *  13. 200 con JSON mal formado -> Error(0, ErroresApi.MSG_RESPUESTA_INVALIDA).
- *  14. timeout: respuesta con SocketPolicy.NO_RESPONSE y lecturaSeg = 1 -> SinConexion(ErroresApi.MSG_TIEMPO_AGOTADO).
- *  15. servidor apagado (servidor.shutdown()) -> SinConexion(ErroresApi.MSG_SIN_CONEXION).
- *  16. resultadosCsv devuelve el texto tal cual (ResponseBody.string()).
- *  17. http:// hacia un servidor público es rechazado por ProteccionHttpInterceptor sin enviar nada.
+ * E3-T1: el ApiService REAL (Retrofit + OkHttp + Gson) contra un servidor simulado (MockWebServer).
+ * Comprueba rutas, métodos, cuerpos, encabezados y la traducción de cada error a un mensaje en español.
  */
-@Ignore("E3: completar")
 class ApiServiceMockWebServerTest {
 
     private lateinit var servidor: MockWebServer
@@ -44,10 +25,11 @@ class ApiServiceMockWebServerTest {
     @Before
     fun preparar() {
         servidor = MockWebServer()
-        servidor.start()
+        servidor.start(InetAddress.getByName(LOOPBACK), 0)
         sesion = SesionApi()
-        // Tiempos cortos para que la prueba de timeout no se demore.
-        api = ApiClient.crearServicio(servidor.url("/").toString(), sesion, conexionSeg = 2, lecturaSeg = 1)
+        // Dirección fija de bucle local: servidor.url() puede anunciar el nombre del equipo, que la
+        // protección http (correctamente) trata como servidor público.
+        api = ApiClient.crearServicio("http://$LOOPBACK:${servidor.port}/", sesion, conexionSeg = 2, lecturaSeg = 1)
     }
 
     @After
@@ -60,77 +42,182 @@ class ApiServiceMockWebServerTest {
         .setHeader("Content-Type", "application/json; charset=utf-8")
         .setBody(cuerpo)
 
-    /** Ejecuta la llamada igual que lo hará el repositorio: sin excepciones, siempre un ApiResult. */
-    private fun <T> llamar(bloque: suspend (ApiService) -> T): ApiResult<T> =
-        runBlocking { llamarApi { bloque(api) } }
+    /** Igual que el repositorio: sin excepciones, siempre un ApiResult. */
+    private fun <T> llamar(bloque: suspend (ApiService) -> T): ApiResult<T> = runBlocking { llamarApi { bloque(api) } }
 
     @Test
-    fun salud_leeElJson() {
-        // TODO(E3-T1): servidor.enqueue(json(200, ...)); val r = llamar { it.salud() }; comprobar r y la ruta "/health"
+    fun `salud lee el JSON de GET health`() {
+        servidor.enqueue(json(200, """{"estado":"ok","servicio":"mpazpro3","version":"1.0.0","hora":"x"}"""))
+
+        val r = llamar { it.salud() }
+
+        assertEquals("ok", (r as ApiResult.Exito).datos.estado)
+        val peticion = servidor.takeRequest()
+        assertEquals("GET", peticion.method)
+        assertEquals("/health", peticion.path)
     }
 
     @Test
-    fun login_enviaElCuerpoYDevuelveElToken() {
-        // TODO(E3-T1): POST /auth/login con {"usuario":"utp","clave":"1234"}; leer token y perfil
+    fun `login envia usuario y clave por POST y lee token y perfil`() {
+        servidor.enqueue(json(200, """{"token":"tok-1","usuario":{"id":"U1","nombre":"UTP","usuario":"utp@mpazpro3.cl","perfil":"UTP"}}"""))
+
+        val r = llamar { it.login(LoginRequest("utp@mpazpro3.cl", "utp123")) }
+
+        val datos = (r as ApiResult.Exito).datos
+        assertEquals("tok-1", datos.token)
+        assertEquals("UTP", datos.usuario.perfil)
+        val peticion = servidor.takeRequest()
+        assertEquals("POST", peticion.method)
+        assertEquals("/auth/login", peticion.path)
+        assertEquals("""{"usuario":"utp@mpazpro3.cl","clave":"utp123"}""", peticion.body.readUtf8())
     }
 
     @Test
-    fun contenidos_conFiltro_yListaVacia() {
-        // TODO(E3-T1): /contenidos?asignatura=MATEMATICA y lista vacía como Exito
+    fun `contenidos envia el filtro y una lista vacia es Exito`() {
+        servidor.enqueue(json(200, "[]"))
+
+        val r = llamar { it.contenidos("MATEMATICA", null) }
+
+        assertEquals(ApiResult.Exito(emptyList<ContenidoDto>()), r)
+        assertEquals("/contenidos?asignatura=MATEMATICA", servidor.takeRequest().path)
     }
 
     @Test
-    fun asignar_codificaElCursoYEnviaElCuerpo() {
-        // TODO(E3-T1): PUT /cursos/{curso}/asignaciones con AsignarRequest
+    fun `asignar codifica el curso en la ruta y envia el cuerpo`() {
+        servidor.enqueue(json(200, """{"mensaje":"ok","asignaciones":[]}"""))
+
+        llamar { it.asignar("3°A", AsignarRequest(listOf("C2"), 3)) }
+
+        val peticion = servidor.takeRequest()
+        assertEquals("PUT", peticion.method)
+        assertEquals("/cursos/3%C2%B0A/asignaciones", peticion.path)
+        assertEquals("""{"contenidoIds":["C2"],"maxIntentos":3}""", peticion.body.readUtf8())
     }
 
     @Test
-    fun conSesion_agregaElEncabezadoBearer_ySinSesionNo() {
-        // TODO(E3-T1): servidor.takeRequest().getHeader("Authorization")
+    fun `con sesion se agrega el encabezado Bearer y sin sesion no`() {
+        servidor.enqueue(json(200, "[]"))
+        servidor.enqueue(json(200, "[]"))
+
+        sesion.token = "abc"
+        llamar { it.asignaciones(null) }
+        sesion.limpiar()
+        llamar { it.asignaciones(null) }
+
+        assertEquals("Bearer abc", servidor.takeRequest().getHeader("Authorization"))
+        assertNull(servidor.takeRequest().getHeader("Authorization"))
     }
 
     @Test
-    fun error400_401_403_404_usanElMensajeDelServidorOElGenerico() {
-        // TODO(E3-T1): un caso por código (puedes separarlos en funciones distintas)
+    fun `el logout conserva su propio encabezado aunque haya otra sesion`() {
+        servidor.enqueue(MockResponse().setResponseCode(204))
+        sesion.token = "nuevo"
+
+        llamar { it.logout("Bearer viejo") }
+
+        assertEquals("Bearer viejo", servidor.takeRequest().getHeader("Authorization"))
     }
 
     @Test
-    fun error409_traeMensajeYCampo() {
-        // TODO(E3-T1): {"error":"Ya hay una unidad aprobada","campo":"asignatura"}
+    fun `400 usa el mensaje del servidor`() {
+        servidor.enqueue(json(400, """{"error":"Falta la clave","campo":"clave"}"""))
+
+        assertEquals(ApiResult.Error(400, "Falta la clave", "clave"), llamar { it.salud() })
     }
 
     @Test
-    fun error422_conCampo() {
-        // TODO(E3-T1)
+    fun `401 es sesion invalida`() {
+        servidor.enqueue(json(401, ""))
+
+        assertEquals(ApiResult.Error(401, ErroresApi.MSG_SESION_EXPIRADA), llamar { it.salud() })
     }
 
     @Test
-    fun error500_conHtml_usaElMensajeGenerico() {
-        // TODO(E3-T1)
+    fun `403 sin cuerpo usa el mensaje generico de permiso`() {
+        servidor.enqueue(MockResponse().setResponseCode(403))
+
+        assertEquals(ApiResult.Error(403, ErroresApi.MSG_SIN_PERMISO), llamar { it.informes(null) })
     }
 
     @Test
-    fun cuerpoMalFormado_esRespuestaInvalida() {
-        // TODO(E3-T1): json(200, "{no es json")
+    fun `404 es no encontrado`() {
+        servidor.enqueue(json(404, """{"error":"No existe el contenido"}"""))
+
+        assertEquals(ApiResult.Error(404, "No existe el contenido"), llamar { it.contenido("C9") })
     }
 
     @Test
-    fun timeout_esSinConexionConMensajeDeTiempoAgotado() {
-        // TODO(E3-T1): MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+    fun `409 de una regla de negocio trae mensaje y campo`() {
+        servidor.enqueue(json(409, """{"error":"Ya hay una unidad aprobada","campo":"asignatura"}"""))
+
+        val r = llamar { it.aprobarContenido("C1", ObservacionRequest("")) }
+
+        assertEquals(ApiResult.Error(409, "Ya hay una unidad aprobada", "asignatura"), r)
     }
 
     @Test
-    fun servidorApagado_esSinConexion() {
-        // TODO(E3-T1): servidor.shutdown() antes de llamar
+    fun `422 con campo`() {
+        servidor.enqueue(json(422, """{"error":"Máximo fuera de rango","campo":"maxIntentos"}"""))
+
+        assertEquals(ApiResult.Error(422, "Máximo fuera de rango", "maxIntentos"), llamar { it.asignar("A", AsignarRequest()) })
     }
 
     @Test
-    fun resultadosCsv_devuelveElTexto() {
-        // TODO(E3-T1)
+    fun `500 con HTML usa el mensaje generico sin lanzar`() {
+        servidor.enqueue(MockResponse().setResponseCode(500).setBody("<html>Error</html>"))
+
+        assertEquals(ApiResult.Error(500, ErroresApi.MSG_SERVIDOR), llamar { it.salud() })
     }
 
     @Test
-    fun httpHaciaServidorPublico_seRechazaSinEnviar() {
-        // TODO(E3-T1): ApiClient.crearServicio("http://ejemplo.com/", sesion) y comprobar el ApiResult.Error
+    fun `200 con JSON mal formado es respuesta invalida`() {
+        servidor.enqueue(json(200, "{no es json"))
+
+        assertEquals(ApiResult.Error(0, ErroresApi.MSG_RESPUESTA_INVALIDA), llamar { it.salud() })
+    }
+
+    @Test
+    fun `un servidor que no responde termina por tiempo agotado`() {
+        servidor.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+
+        assertEquals(ApiResult.SinConexion(ErroresApi.MSG_TIEMPO_AGOTADO), llamar { it.salud() })
+    }
+
+    @Test
+    fun `servidor apagado es sin conexion`() {
+        servidor.shutdown()
+
+        assertEquals(ApiResult.SinConexion(ErroresApi.MSG_SIN_CONEXION), llamar { it.salud() })
+    }
+
+    @Test
+    fun `resultados CSV devuelve el texto tal cual`() {
+        val csv = "Curso;Estudiante ID;Estudiante\r\n3° básico A;EST-001;Estudiante 1\r\n"
+        servidor.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "text/csv; charset=utf-8").setBody(csv))
+
+        assertEquals(ApiResult.Exito(csv), llamar { it.resultadosCsv("3° básico A").string() })
+    }
+
+    @Test
+    fun `http hacia un servidor publico se rechaza sin enviar nada`() {
+        val publico = ApiClient.crearServicio("http://ejemplo.com/", sesion)
+
+        val r = runBlocking { llamarApi { publico.salud() } }
+
+        assertEquals(ApiResult.Error(0, UrlServidor.MSG_HTTP_PUBLICO), r)
+        assertEquals(0, servidor.requestCount)
+    }
+
+    @Test
+    fun `el cliente usa los tiempos de espera configurados`() {
+        val cliente = ApiClient.crearOkHttp(SesionApi(), conexionSeg = 7, lecturaSeg = 9)
+
+        assertEquals(7_000, cliente.connectTimeoutMillis)
+        assertEquals(9_000, cliente.readTimeoutMillis)
+        assertTrue(cliente.interceptors.first() is ProteccionHttpInterceptor)
+    }
+
+    private companion object {
+        const val LOOPBACK = "127.0.0.1"
     }
 }

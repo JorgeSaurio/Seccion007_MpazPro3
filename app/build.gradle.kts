@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,8 +9,8 @@ plugins {
 }
 
 // Datos de firma opcionales: archivo "keystore.properties" en la raíz del proyecto (ver
-// keystore.properties.example). Está en .gitignore: nunca se sube al repositorio.
-val propiedadesDeFirma = java.util.Properties().apply {
+// keystore.properties.example). Está en .gitignore: las contraseñas nunca se suben al repositorio.
+val propiedadesDeFirma = Properties().apply {
     val archivo = rootProject.file("keystore.properties")
     if (archivo.isFile) archivo.inputStream().use { load(it) }
 }
@@ -51,8 +53,8 @@ android {
         applicationId = "com.mpazpro3.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -65,11 +67,12 @@ android {
         // se genera igual pero SIN firmar (APK "unsigned").
         if (hayFirmaCompleta) {
             create("release") {
-                storeFile = file(firmaArchivo!!)
+                storeFile = firmaArchivo?.let { file(it) }
                 storePassword = firmaClaveAlmacen
                 keyAlias = firmaAlias
                 keyPassword = firmaClaveLlave
-                // Firma por JAR (V1) y por APK (V2): se piden ambas en la verificación de la Parte 6.
+                // Con minSdk 24 Android verifica la firma V2 (por APK completo); el esquema V1 (JAR)
+                // solo sirve hasta Android 6 y AGP lo omite aunque esté activado.
                 enableV1Signing = true
                 enableV2Signing = true
             }
@@ -77,8 +80,16 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Informe de cobertura de las pruebas unitarias (JaCoCo integrado en AGP):
+            // ./gradlew createDebugUnitTestCoverageReport
+            enableUnitTestCoverage = true
+        }
         release {
-            isMinifyEnabled = false
+            // R8: elimina código sin uso y ofusca; reduce el tamaño del APK y dificulta su análisis.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -1,5 +1,8 @@
 package com.mpazpro3.app.data.remote
 
+import java.net.URI
+import java.net.URISyntaxException
+
 /**
  * Validación y normalización de la dirección del servidor (pantalla "Servidor").
  *
@@ -19,32 +22,54 @@ object UrlServidor {
     const val MSG_INVALIDA = "La dirección no es válida. Ejemplo: http://192.168.1.20:3000/"
     const val MSG_HTTP_PUBLICO =
         "Una dirección http:// solo se permite para el emulador (10.0.2.2), localhost o una red local. " +
-            "Para un servidor público usa https://."
+                "Para un servidor público usa https://."
     const val MSG_EXTRAS = "La dirección no debe llevar usuario, parámetros ni #."
 
     /** Dirección usada si la configurada no es válida. */
     const val URL_EMULADOR = "http://10.0.2.2:3000/"
 
+    private const val ESQUEMA_HTTP = "http"
+    private const val ESQUEMA_HTTPS = "https"
+    private const val SIN_PUERTO = -1
+    private val PUERTOS_VALIDOS = 1..65_535
+
     /**
-     * TODO(E3-1) Valida y normaliza lo que el usuario escribió en la pantalla "Servidor".
+     * Valida y normaliza lo que el usuario escribió en la pantalla "Servidor" (E3-1).
      *
-     * Archivo: este. Qué hacer (en este orden, devolviendo Invalida con el mensaje constante indicado):
-     *  1. Quitar espacios al inicio y al final; si queda vacío -> MSG_VACIA.
-     *  2. Si no trae "://", agregar el esquema: "http://" cuando hostPermiteHttp(host) y "https://" en otro caso.
-     *  3. Interpretarla con java.net.URI; si falla (URISyntaxException) -> MSG_INVALIDA.
-     *  4. El esquema debe ser http o https -> si no, MSG_ESQUEMA. Debe tener host -> si no, MSG_INVALIDA.
-     *  5. No debe llevar usuario, parámetros (?) ni fragmento (#) -> MSG_EXTRAS.
-     *  6. Puerto válido (1..65535 si viene) -> si no, MSG_INVALIDA.
-     *  7. Con http, el host debe cumplir hostPermiteHttp(host) -> si no, MSG_HTTP_PUBLICO.
-     *  8. Valida(url) con esquema y host en minúsculas, el puerto si venía, la ruta sin "/" repetidas al final y
-     *     SIEMPRE terminada en "/".
-     * Aceptación: validar("192.168.1.20:3000") -> Valida("http://192.168.1.20:3000/");
-     * validar("https://MiServidor.dev/api") -> Valida("https://miservidor.dev/api/");
-     * validar("http://miservidor.dev") -> Invalida(MSG_HTTP_PUBLICO); validar("ftp://x") -> Invalida(MSG_ESQUEMA);
-     * validar("   ") -> Invalida(MSG_VACIA).
+     * Devuelve [Validacion.Valida] con esquema y host en minúsculas, el puerto si venía y la ruta
+     * terminada siempre en "/"; o [Validacion.Invalida] con el mensaje que ve el usuario.
      */
-    fun validar(entrada: String): Validacion =
-        TODO("E3-1: validar y normalizar la URL del servidor")
+    fun validar(entrada: String): Validacion {
+        val limpia = entrada.trim()
+        if (limpia.isEmpty()) return Validacion.Invalida(MSG_VACIA)
+
+        val uri = try {
+            URI(conEsquema(limpia))
+        } catch (e: URISyntaxException) {
+            return Validacion.Invalida(MSG_INVALIDA)
+        }
+
+        val esquema = uri.scheme?.lowercase()
+        if (esquema != ESQUEMA_HTTP && esquema != ESQUEMA_HTTPS) return Validacion.Invalida(MSG_ESQUEMA)
+        val host = uri.host?.lowercase() ?: return Validacion.Invalida(MSG_INVALIDA)
+        if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) {
+            return Validacion.Invalida(MSG_EXTRAS)
+        }
+        if (uri.port != SIN_PUERTO && uri.port !in PUERTOS_VALIDOS) return Validacion.Invalida(MSG_INVALIDA)
+        if (esquema == ESQUEMA_HTTP && !hostPermiteHttp(host)) return Validacion.Invalida(MSG_HTTP_PUBLICO)
+
+        val puerto = if (uri.port == SIN_PUERTO) "" else ":${uri.port}"
+        val ruta = uri.rawPath.orEmpty().trimEnd('/')
+        return Validacion.Valida("$esquema://$host$puerto$ruta/")
+    }
+
+    /** Sin "://" se completa el esquema: http solo si el host lo permite (red local), https en otro caso. */
+    private fun conEsquema(entrada: String): String {
+        if ("://" in entrada) return entrada
+        val host = entrada.substringBefore('/').substringBefore(':')
+        val esquema = if (hostPermiteHttp(host)) ESQUEMA_HTTP else ESQUEMA_HTTPS
+        return "$esquema://$entrada"
+    }
 
     /** La dirección normalizada, o null si no es válida. */
     fun normalizar(entrada: String): String? = (validar(entrada) as? Validacion.Valida)?.url
@@ -55,7 +80,7 @@ object UrlServidor {
     /**
      * ¿Se puede usar http (sin cifrar) con este host? Sí para localhost, el emulador (10.0.2.2),
      * direcciones de bucle y rangos privados (10.x, 172.16-31.x, 192.168.x, 169.254.x), IPv6 local y
-     * nombres terminados en ".local". (Ya está hecho: úsalo desde validar.)
+     * nombres terminados en ".local".
      */
     fun hostPermiteHttp(hostEntrada: String): Boolean {
         val host = hostEntrada.trim().lowercase().removePrefix("[").removeSuffix("]")
@@ -68,8 +93,8 @@ object UrlServidor {
         val n = partes.map { it.toIntOrNull() ?: return false }
         if (n.any { it !in 0..255 }) return false
         return n[0] == 127 || n[0] == 10 ||
-            (n[0] == 172 && n[1] in 16..31) ||
-            (n[0] == 192 && n[1] == 168) ||
-            (n[0] == 169 && n[1] == 254)
+                (n[0] == 172 && n[1] in 16..31) ||
+                (n[0] == 192 && n[1] == 168) ||
+                (n[0] == 169 && n[1] == 254)
     }
 }

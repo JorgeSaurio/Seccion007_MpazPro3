@@ -1,52 +1,81 @@
 package com.mpazpro3.app.data.remote
 
-import org.junit.Ignore
+import com.google.gson.JsonSyntaxException
+import com.mpazpro3.app.data.errorHttp
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/**
- * TODO(E3-T2) Pruebas puras (sin red) de ErroresApi y llamarApi. Se completan después de E3-3.
- *
- * Casos que debe cubrir:
- *  1. mensajePorCodigo: 400, 401, 403, 404, 409, 422, 500 y un código raro (302) -> su constante MSG_*.
- *  2. errorDeCuerpo con {"error":"x","campo":"y"} -> Error(codigo, "x", "y").
- *  3. errorDeCuerpo con cuerpo vacío / null / HTML / JSON sin "error" -> mensaje genérico del código, sin lanzar.
- *  4. traducir(HttpException con cuerpo JSON) -> Error con el mensaje del servidor (usa errorHttp de Fakes.kt).
- *  5. traducir(SocketTimeoutException) -> SinConexion(MSG_TIEMPO_AGOTADO); traducir(IOException) / UnknownHostException -> SinConexion(MSG_SIN_CONEXION).
- *  6. traducir(JsonSyntaxException) -> Error(0, MSG_RESPUESTA_INVALIDA).
- *  7. traducir(ConexionNoPermitidaException("x")) -> Error(0, "x") y NO SinConexion.
- *  8. traducir(RuntimeException) -> Error(0, MSG_INESPERADO); traducir(CancellationException) la vuelve a lanzar.
- *  9. llamarApi { 5 } -> Exito(5); llamarApi { throw IOException() } -> SinConexion.
- */
-@Ignore("E3: completar")
+/** E3-T2: traducción de fallos HTTP, de red y de formato a mensajes en español (sin red real). */
 class ErroresApiTest {
 
     @Test
-    fun mensajePorCodigo_cubreLosCodigosDelContrato() {
-        // TODO(E3-T2)
+    fun `cada codigo HTTP del contrato tiene su mensaje generico`() {
+        assertEquals(ErroresApi.MSG_SOLICITUD, ErroresApi.mensajePorCodigo(400))
+        assertEquals(ErroresApi.MSG_SESION_EXPIRADA, ErroresApi.mensajePorCodigo(401))
+        assertEquals(ErroresApi.MSG_SIN_PERMISO, ErroresApi.mensajePorCodigo(403))
+        assertEquals(ErroresApi.MSG_NO_ENCONTRADO, ErroresApi.mensajePorCodigo(404))
+        assertEquals(ErroresApi.MSG_CONFLICTO, ErroresApi.mensajePorCodigo(409))
+        assertEquals(ErroresApi.MSG_DATOS_INVALIDOS, ErroresApi.mensajePorCodigo(422))
+        assertEquals(ErroresApi.MSG_SERVIDOR, ErroresApi.mensajePorCodigo(500))
+        assertEquals(ErroresApi.MSG_SERVIDOR, ErroresApi.mensajePorCodigo(503))
+        assertEquals(ErroresApi.MSG_INESPERADO, ErroresApi.mensajePorCodigo(302))
     }
 
     @Test
-    fun errorDeCuerpo_conJsonDelServidor_yConCuerposInvalidos() {
-        // TODO(E3-T2)
+    fun `el cuerpo del servidor aporta mensaje y campo`() {
+        assertEquals(
+            ApiResult.Error(409, "Sin intentos", "respuestas"),
+            ErroresApi.errorDeCuerpo(409, """{"error":"Sin intentos","campo":"respuestas"}""")
+        )
     }
 
     @Test
-    fun traducir_httpException_usaElCuerpoDelServidor() {
-        // TODO(E3-T2)
+    fun `un cuerpo vacio HTML o sin error usa el mensaje del codigo sin lanzar`() {
+        assertEquals(ApiResult.Error(500, ErroresApi.MSG_SERVIDOR), ErroresApi.errorDeCuerpo(500, "<html>caído</html>"))
+        assertEquals(ApiResult.Error(404, ErroresApi.MSG_NO_ENCONTRADO), ErroresApi.errorDeCuerpo(404, ""))
+        assertEquals(ApiResult.Error(403, ErroresApi.MSG_SIN_PERMISO), ErroresApi.errorDeCuerpo(403, null))
+        assertEquals(ApiResult.Error(400, ErroresApi.MSG_SOLICITUD), ErroresApi.errorDeCuerpo(400, """{"otro":"x"}"""))
     }
 
     @Test
-    fun traducir_timeout_sinRed_yFormato() {
-        // TODO(E3-T2)
+    fun `HttpException se traduce con el mensaje del servidor`() {
+        val resultado = ErroresApi.traducir(errorHttp(422, """{"error":"Motivo muy corto","campo":"observacion"}"""))
+
+        assertEquals(ApiResult.Error(422, "Motivo muy corto", "observacion"), resultado)
     }
 
     @Test
-    fun traducir_cancelacionSeRelanza_yLoInesperado() {
-        // TODO(E3-T2)
+    fun `el tiempo agotado se distingue de la falta de red`() {
+        assertEquals(ApiResult.SinConexion(ErroresApi.MSG_TIEMPO_AGOTADO), ErroresApi.traducir(SocketTimeoutException()))
+        assertEquals(ApiResult.SinConexion(ErroresApi.MSG_SIN_CONEXION), ErroresApi.traducir(IOException()))
+        assertEquals(ApiResult.SinConexion(ErroresApi.MSG_SIN_CONEXION), ErroresApi.traducir(UnknownHostException()))
     }
 
     @Test
-    fun llamarApi_exitoYError() {
-        // TODO(E3-T2)
+    fun `JSON mal formado es respuesta invalida`() {
+        assertEquals(ApiResult.Error(0, ErroresApi.MSG_RESPUESTA_INVALIDA), ErroresApi.traducir(JsonSyntaxException("x")))
+    }
+
+    @Test
+    fun `una conexion no permitida es Error con su mensaje y no SinConexion`() {
+        assertEquals(ApiResult.Error(0, "solo https"), ErroresApi.traducir(ConexionNoPermitidaException("solo https")))
+    }
+
+    @Test
+    fun `lo inesperado tiene mensaje generico y la cancelacion se vuelve a lanzar`() {
+        assertEquals(ApiResult.Error(0, ErroresApi.MSG_INESPERADO), ErroresApi.traducir(RuntimeException("x")))
+        assertThrows(CancellationException::class.java) { ErroresApi.traducir(CancellationException("cancelada")) }
+    }
+
+    @Test
+    fun `llamarApi devuelve Exito o el fallo traducido`() = runTest {
+        assertEquals(ApiResult.Exito(5), llamarApi { 5 })
+        assertEquals(ApiResult.SinConexion(ErroresApi.MSG_SIN_CONEXION), llamarApi { throw IOException() })
     }
 }

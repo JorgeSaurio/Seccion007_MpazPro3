@@ -2,17 +2,23 @@ package com.mpazpro3.app.data.remote
 
 import com.mpazpro3.app.model.Resultado
 
+const val MSG_OTRO_SERVIDOR = "Hay un servidor en esa dirección, pero no es el de la app."
+private const val ESTADO_OK = "ok"
+private const val HTTP_NO_ENCONTRADO = 404
+
 /**
- * TODO(E3-10c) "Probar conexión" de la pantalla Servidor: consulta GET /health y explica el resultado en español.
- *
- * Archivo: este. Qué hacer: llamar a servicio.salud() dentro de llamarApi { ... } y devolver un Resultado:
- *  - Exito con estado "ok" (sin distinguir mayúsculas): Resultado.ok("Conexión exitosa con el servidor (versión X).")
- *    (la parte de la versión solo si el servidor la informa);
- *  - Exito con otro estado, o Error 404 (hay otro servidor en esa dirección): Resultado.error("Hay un servidor en esa
- *    dirección, pero no es el de la app.");
- *  - otro Error o SinConexion: Resultado.error(mensaje en español del resultado).
- * Aceptación: contra el backend encendido dice "Conexión exitosa"; con el servidor apagado muestra
- * MSG_SIN_CONEXION; con una URL que responde 404 dice que no es el servidor de la app.
+ * "Probar conexión" de la pantalla Servidor: consulta GET /health y explica el resultado en español (E3-10c).
+ * Un 404 o un estado distinto de "ok" significan que en esa dirección responde otro servidor.
  */
 suspend fun probarServidor(servicio: ApiService): Resultado =
-    TODO("E3-10c: consultar /health y explicar el resultado")
+    when (val r = llamarApi { servicio.salud() }) {
+        is ApiResult.Exito ->
+            if (r.datos.estado.equals(ESTADO_OK, ignoreCase = true)) {
+                val version = r.datos.version.takeIf { it.isNotBlank() }?.let { " (versión $it)" }.orEmpty()
+                Resultado.ok("Conexión exitosa con el servidor$version.")
+            } else {
+                Resultado.error(MSG_OTRO_SERVIDOR)
+            }
+        is ApiResult.Error -> Resultado.error(if (r.codigo == HTTP_NO_ENCONTRADO) MSG_OTRO_SERVIDOR else r.mensaje)
+        is ApiResult.SinConexion -> Resultado.error(r.mensaje)
+    }
