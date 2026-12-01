@@ -8,9 +8,14 @@ import androidx.room.RoomDatabase
 /**
  * Base de datos local (SQLite a través de Room). UNA sola base con todas las entidades del caso.
  *
- * version = 1 porque es el primer esquema. Si más adelante se agrega o cambia una columna hay
- * que subir el número y escribir una Migration; de lo contrario la app falla al abrir la base
- * (en desarrollo basta con desinstalar la app del dispositivo).
+ * version = 2: el esquema cambió durante el desarrollo sin subir el número, y los dispositivos que
+ * tenían instalada una versión anterior se cerraban al abrir la base ("Room cannot verify the data
+ * integrity"). Si se agrega o cambia una columna hay que volver a subir el número.
+ *
+ * fallbackToDestructiveMigration(): si no hay una Migration para pasar de la versión instalada a
+ * la actual, Room borra y recrea la base en vez de cerrar la app. Es seguro aquí porque la base
+ * local se vuelve a poblar sola (datos de ejemplo en modo local, copia del servidor en modo
+ * servidor).
  *
  * exportSchema = false evita que Room exija una carpeta donde volcar el esquema en JSON.
  */
@@ -27,7 +32,7 @@ import androidx.room.RoomDatabase
         RespuestaEntity::class,
         InformeEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -59,7 +64,9 @@ abstract class AppDatabase : RoomDatabase() {
         fun obtener(context: Context, nombre: String = NOMBRE_SERVIDOR): AppDatabase =
             synchronized(this) {
                 instancias.getOrPut(nombre) {
-                    Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, nombre).build()
+                    Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, nombre)
+                        .fallbackToDestructiveMigration()
+                        .build()
                 }
             }
     }
