@@ -33,7 +33,7 @@ object ReglasProgreso {
         val desafios = respuestas
             .filter { porId[it.actividadId]?.esEvaluacionFinal == false }
             .groupBy { it.actividadId }
-            .map { (_, intentos) -> intentos.maxByOrNull { it.numeroIntento }!! }
+            .mapNotNull { (_, intentos) -> intentos.maxByOrNull { it.numeroIntento } }
             .sortedWith(
                 compareBy<RespuestaEstudiante>(
                     { porId.getValue(it.actividadId).dificultad.ordinal },
