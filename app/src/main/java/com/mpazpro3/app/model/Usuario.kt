@@ -2,15 +2,16 @@ package com.mpazpro3.app.model
 
 /**
  * Usuario que inicia sesión. Según su perfil, AppNavigation lo lleva a su pantalla principal.
- * Solo datos ficticios (ver MockData.usuarios).
+ * Solo datos ficticios (ver DatosIniciales.usuarios).
  *
- * Pendiente con el CITT: cómo se autentica el ESTUDIANTE (ver Consultas_Pendientes_Seccion007).
+ * La clave nunca se guarda en texto plano: se almacena su resumen SHA-256 con una sal fija de
+ * demostración (ver ReglasAcceso.hashClave).
  */
 data class Usuario(
     val id: String,
     val nombre: String,
     val usuario: String,
-    val clave: String,
+    val claveHash: String,
     val perfil: Perfil,
     val curso: String? = null
 )

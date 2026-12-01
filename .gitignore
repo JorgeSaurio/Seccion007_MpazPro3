@@ -1,10 +1,17 @@
+# Android / Gradle
 *.iml
 .gradle/
-/local.properties
-/.idea/
-.DS_Store
-/build/
-/captures/
+.idea/
+.kotlin/
+build/
+app/build/
+captures/
 .externalNativeBuild/
 .cxx/
-app/build/
+.DS_Store
+
+local.properties
+
+# Contraseñas de la firma del APK: nunca al repositorio. La pauta sí pide subir la llave .jks
+# (exclusiva de esta entrega), el APK firmado y la configuración de build.gradle.kts.
+keystore.properties

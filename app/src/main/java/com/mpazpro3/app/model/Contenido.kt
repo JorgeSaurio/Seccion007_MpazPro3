@@ -18,7 +18,7 @@ enum class Asignatura(val etiqueta: String) {
  * Contenido curricular (entidad del caso): nivel, asignatura, unidad, Objetivo de Aprendizaje,
  * código oficial, eje curricular, recurso de referencia y estado de aprobación de UTP.
  *
- * Regla de negocio: un contenido que no está APROBADO no puede ser asignado por el docente.
+ * Regla de negocio (RN-02): un contenido que no está APROBADO no puede ser asignado por el docente.
  */
 data class Contenido(
     val id: String,

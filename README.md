@@ -1,137 +1,183 @@
-# MPAZ PRO 3° — Proyecto base (Sección 007, San Bernardo)
+# MPAZ PRO 3° — Apoyo didáctico y seguimiento del aprendizaje
 
-Proyecto Android base para el caso de Vinculación con el Medio **"MPAZ PRO 3°: Apoyo didáctico y seguimiento del aprendizaje"** de la Escuela Escritora Marcela Paz. Es el punto de partida común de todos los equipos de la sección: trae la estructura, las pantallas de cada módulo y perfil, la navegación y la persistencia configurada. **La lógica de negocio del caso no está implementada**: esa es la parte que construye cada equipo.
+Aplicación Android para la **Escuela Escritora Marcela Paz** (San Bernardo), caso de Vinculación con el Medio de
+DSY1105 · Sección 007. Apoya a 3° básico en cuatro asignaturas organizadas por Objetivos de Aprendizaje: la Jefatura
+UTP autoriza los contenidos, el docente los asigna a su curso y el estudiante estudia el material, practica con
+desafíos y rinde una evaluación final con intentos limitados. Todos los datos son ficticios.
 
-Documentación del caso (carpeta `docs/`):
+## Integrantes
 
-- `Requerimientos_Seccion007.pdf`: requerimientos funcionales, reglas de negocio, RNF y supuestos.
-- `Consultas_Pendientes_Seccion007.pdf`: preguntas abiertas al CITT (Paz Morales). No resolver con supuestos propios.
+| Integrante | Cuenta de GitHub | Aporte en la entrega 3 |
+|---|---|---|
+| Fran (completar apellido) | `@completar` | Segundo recurso nativo: notificación de logro con permiso en tiempo de ejecución; reglas de respaldo de datos; ViewModel con dependencias inyectadas y sus pruebas unitarias. |
+| Felipe (completar apellido) | `@completar` | Animación entre desafíos y barra de progreso; validación por campo con íconos; pruebas de lectura desde Room; repositorio del modo servidor (API + copia en Room + cola sin conexión). |
+| Jorge (completar apellido) | `@completar` | Corrección del build, firma del APK con R8, capa remota Retrofit (cliente, errores, mapeadores, URL del servidor), README y cobertura de pruebas. |
 
-## Cómo abrir y ejecutar
+Cada integrante sube sus cambios **con su propia cuenta de Git** (ver "Control de versiones").
 
-1. Descomprimir el ZIP en una carpeta limpia.
-2. Android Studio → **File > Open…** → seleccionar la carpeta que contiene `settings.gradle.kts`.
-3. Esperar el Gradle Sync (la primera vez necesita internet).
-4. Ejecutar ▶ **Run 'app'**.
-5. En el login, usar **"Modo desarrollo"** para entrar con cualquiera de los tres perfiles (el login real es tarea del equipo).
+## Funcionalidades
 
-Si Android Studio sugiere actualizar Gradle o el Android Gradle Plugin, **no aceptar**: las versiones están fijadas para que todos los equipos usen exactamente las mismas.
+| Perfil | Qué hace |
+|---|---|
+| Jefatura UTP | Revisa contenidos, los filtra por asignatura y estado, y los aprueba o rechaza (motivo obligatorio y confirmación). |
+| Docente | Ve solo contenidos aprobados, los asigna a su curso con el máximo de intentos (1 a 10), revisa el avance, descarga un CSV y genera y valida el informe pedagógico. |
+| Estudiante | Ve lo asignado, estudia el material (imagen, texto y audio opcional), resuelve desafíos de fácil a difícil, rinde la evaluación final y revisa sus respuestas. |
 
-Usuarios de prueba (en `data/MockData.kt`, para cuando implementen el login):
+Requerimientos RF-00 a RF-14 implementados en modo local (Room). Reglas de negocio aplicadas en `domain/` y
+validadas de nuevo en el `ViewModel` y en el repositorio: RN-01 (acceso por perfil), RN-02 (solo contenidos
+aprobados), RN-03 (intentos estrictos), RN-04 (una unidad aprobada por asignatura), RN-05/RN-06 (informe en borrador,
+validado por el docente, sin diagnósticos).
+
+### Usuarios de prueba
 
 | Perfil | Usuario | Clave |
 |---|---|---|
-| Jefatura UTP | utp@mpazpro3.cl | utp123 |
-| Docente 3° básico A | docente.3basicoA@mpazpro3.cl | docente123 |
-| Estudiante | est001 | 1234 |
+| Jefatura UTP | `utp@mpazpro3.cl` | `utp123` |
+| Docente 3° básico A | `docente.3basicoA@mpazpro3.cl` | `docente123` |
+| Estudiante | `est001` a `est004` | `1234` |
 
-La forma en que se autentica el estudiante está pendiente de confirmar con el CITT.
+### Retroalimentación de la entrega 2: qué se hizo
 
-## Stack
-
-Kotlin 2.0 · Jetpack Compose · Material 3 · MVVM (ViewModel + StateFlow) · Navigation Compose · Room + KSP y DataStore (ya configurados en Gradle). El caso no define el stack: se aplica el estándar de la asignatura mientras el CITT no indique otra cosa. El caso **no** permite usar cámara, GPS, micrófono ni datos biométricos.
-
-## Flujo de pantallas
-
-```
-LOGIN ──(según perfil)──┬─> UTP: Contenidos ──> Revisar contenido (aprobar / rechazar)
-                        ├─> DOCENTE: Panel ──> Planificación (objetivos, intentos, asignar)
-                        │                 └─> Resultados del curso ──> Informe pedagógico
-                        └─> ESTUDIANTE: Mis actividades ──> Material ──> Desafíos
-                                        ──> Evaluación final ──> Mis respuestas
-Cerrar sesión (cualquier perfil) ──> LOGIN
-```
-
-El botón atrás nativo de Android funciona solo (lo maneja el NavHost). La flecha "←" de la barra superior hace lo mismo. Al ingresar, el login sale de la pila; "Cerrar sesión" la limpia completa. Ninguna pantalla del estudiante navega al informe pedagógico (restricción del caso).
-
-## Estructura del código (`app/src/main/java/com/mpazpro3/app/`)
-
-| Carpeta | Contenido |
+| Observación del docente | Cómo quedó resuelto |
 |---|---|
-| `model/` | `Contenido`, `RecursoDidactico`, `Actividad`, `Asignacion`, `Estudiante`, `SeguimientoAvance`, `InformeDocente`, `Usuario`, `Perfil` y sus enums. Corresponden a las entidades del caso. |
-| `data/` | `MockData.kt`: datos y textos pedagógicos ficticios de ejemplo. |
-| `data/local/` | `PersistenciaPendiente.kt`: guía de qué entidades, DAOs y base de datos crear con Room. |
-| `viewmodel/` | `MpazProViewModel`: un solo ViewModel compartido. Todas las funciones pendientes están marcadas con `TODO(equipo)`. |
-| `navigation/` | `AppNavigation`: rutas, NavHost, ingreso por perfil y cierre de sesión. |
-| `ui/components/` | `BarraSuperior` (flecha atrás y cerrar sesión) y `SelectorDesplegable` (lista desplegable reutilizable). |
-| `ui/screen/` | `LoginScreen` y una carpeta por perfil: `utp/`, `docente/`, `estudiante/`. |
-| `ui/theme/` y `res/` | Tema, colores, logo e ícono **provisionales**. |
+| Lo guardado en Room no se leía de vuelta | El progreso, la revisión de respuestas y los intentos de la evaluación se calculan con lo que se lee desde Room (`MpazProRepositorio.seguimientos()` une seguimientos y respuestas). Probado en `LecturaDeVueltaTest` y verificado cerrando y abriendo la app. |
+| Un solo recurso nativo | Ahora hay cuatro: vibración, audio (`MediaPlayer`), selector de archivos del sistema (CSV) y **notificación de logro** con el permiso `POST_NOTIFICATIONS`, que se pide en contexto (tarjeta "Avisos de logros"). |
+| Validación por campo sin íconos | Login, observación de UTP y URL del servidor muestran ícono de error (rojo) o de dato completo (verde) y el mensaje de apoyo con ícono (`ReglasFormulario`, `ApoyoCampo.kt`). |
+| No se animaba el paso entre desafíos | Los desafíos se deslizan al avanzar o retroceder (`AnimatedContent`) y una barra de progreso animada muestra el avance. |
+| README de la plantilla y cuenta de Git ambigua | Este README es el del equipo; cada integrante configura su propia cuenta. |
 
-## Trazabilidad: requerimiento → pantalla → función a implementar
+### Recursos nativos del dispositivo
 
-| Módulo | Requerimiento | Pantalla (ya construida) | Función en el ViewModel (TODO del equipo) |
-|---|---|---|---|
-| Acceso | Inicio de sesión por perfil | `LoginScreen` | `login()` |
-| Autorización (UTP) | Revisar y autorizar o rechazar un contenido | `ContenidosUtpScreen`, `DetalleContenidoUtpScreen` | `aprobarContenido()`, `rechazarContenido()` |
-| Autorización (UTP) | Registrar el estado de aprobación | `DetalleContenidoUtpScreen` | `aprobarContenido()`, `rechazarContenido()` |
-| Autorización (UTP) | Filtrar contenidos por asignatura y estado | `ContenidosUtpScreen` | `contenidosFiltrados()` |
-| Planificación docente | Seleccionar objetivos disponibles (autorizados) | `PlanificacionDocenteScreen` | `contenidosDisponiblesParaAsignar()` |
-| Planificación docente | Asignar contenidos y desafíos al curso | `PlanificacionDocenteScreen`, `PanelDocenteScreen` | `asignarAlCurso()`, `asignacionesDelCurso()` |
-| Planificación docente | Definir el máximo de intentos de la evaluación final | `PlanificacionDocenteScreen` | `asignarAlCurso()` |
-| Planificación docente | Revisar y descargar resultados | `ResultadosCursoScreen` | `progresoGeneral()`, `descargarResultados()` |
-| Experiencia del estudiante | Consultar el material asignado | `InicioEstudianteScreen`, `MaterialScreen` | `contenidosDelEstudiante()`, reproducción de audio |
-| Experiencia del estudiante | Desafíos de dificultad progresiva | `DesafiosScreen` | `desafiosDe()`, `responderDesafio()` |
-| Experiencia del estudiante | Evaluación final dentro de los intentos permitidos | `EvaluacionFinalScreen` | `evaluacionFinalDe()`, `intentosRestantes()`, `enviarEvaluacion()` |
-| Experiencia del estudiante | Revisar respuestas correctas e incorrectas | `RevisionRespuestasScreen` | `respuestasDe()` |
-| Experiencia del estudiante | Conservar el progreso y confirmar la finalización | `MaterialScreen`, `InicioEstudianteScreen` | `confirmarMaterialRevisado()`, `progreso()` |
-| Informe pedagógico | Generar informe (rendimiento, fortalezas, aspectos a reforzar) | `InformeDocenteScreen` | `generarInforme()` |
-| Informe pedagógico | Validación docente antes de considerarlo definitivo | `InformeDocenteScreen` | `validarInforme()` |
-| Persistencia | Guardar datos y progreso en el dispositivo | — | Room: ver `data/local/PersistenciaPendiente.kt` |
+- **Notificación de logro**: al terminar la evaluación final queda un aviso en la barra de notificaciones. En Android 13+ el permiso se pide solo cuando el estudiante toca "Activar avisos"; si lo rechaza, la app funciona igual.
+- **Vibración**: refuerzo al responder un desafío y al confirmar acciones (permiso normal).
+- **Audio**: explicación de apoyo del material; no se reproduce sola (RNF-02).
+- **Selector de archivos del sistema**: el docente guarda o comparte el CSV de resultados.
 
-**Reglas de negocio que el equipo debe hacer cumplir:**
+No se usan cámara, GPS, micrófono ni biometría (RNF-03).
 
-- El estudiante no puede modificar contenidos ni actividades, ni acceder al informe pedagógico.
-- Un contenido no autorizado por UTP no puede ser asignado por el docente.
-- El número de intentos de la evaluación final lo define el docente y debe respetarse estrictamente.
-- El informe no emite diagnósticos ni aplica consecuencias académicas automáticas.
+## API REST y endpoints
 
-Para ver todo lo pendiente: **Edit > Find > Find in Files** (Ctrl+Shift+F / Cmd+Shift+F) y buscar `TODO(equipo)`.
+La app consume la API REST del backend del curso con **Retrofit + OkHttp + Gson** (`data/remote/ApiService.kt`).
+El interruptor **Modo local / Modo servidor** del diálogo *Servidor* (login) elige la fuente sin recompilar:
 
-## Qué pasa hoy al ejecutar la app (es intencional)
+- **Modo servidor**: el login va contra `POST /auth/login` (token Bearer), la lectura descarga del servidor y
+  reemplaza la copia en Room (la pantalla observa Room), y cada escritura va primero a la API; si el servidor la
+  rechaza (400/401/403/404/409/422) se muestra **su** mensaje. Sin conexión: se puede ingresar con los datos
+  guardados, el material revisado y los desafíos quedan en una cola que se envía al volver la red, y la evaluación
+  final **nunca** se registra sin conexión (RN-03).
+- **Modo local** (valor inicial): todo funciona solo con Room, con las mismas reglas.
 
-- **Ingresar:** el login siempre rechaza. Hay que entrar con "Modo desarrollo".
-- **Listas:** se muestran todos los contenidos y actividades, sin filtrar (por estado, curso o tipo).
-- **Acciones:** aprobar, rechazar, asignar, responder, enviar la evaluación, generar o validar un informe no cambian nada.
-- **Avance, retroalimentación e intentos:** el avance aparece en 0 %, la retroalimentación de los desafíos y el conteo de intentos aparecen como pendientes, y la revisión de respuestas aparece vacía.
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/health` | "Probar conexión" |
+| POST | `/auth/login` · `/auth/logout` | Ingreso y cierre de sesión |
+| GET | `/contenidos` · `/contenidos/{id}` | Contenidos (filtros `asignatura`, `estado`) |
+| POST | `/contenidos/{id}/aprobar` · `/contenidos/{id}/rechazar` | RF-01 |
+| GET | `/recursos` · `/actividades` · `/asignaciones` · `/estudiantes` · `/seguimientos` · `/informes` | Descarga por perfil |
+| PUT | `/cursos/{curso}/asignaciones` | RF-04 / RF-05 |
+| POST | `/estudiantes/{id}/contenidos/{id}/material-revisado` | RF-11 |
+| POST | `/estudiantes/{id}/actividades/{id}/respuestas` | RF-08 |
+| POST | `/estudiantes/{id}/contenidos/{id}/evaluacion` | RF-09 (RN-03 en el servidor) |
+| GET | `/cursos/{curso}/resultados.csv` | RF-06 |
+| POST | `/estudiantes/{id}/informe` · `/informes/{id}/validar` | RF-12 / RF-13 |
 
-## Orden sugerido de trabajo
+El servidor (`..._Backend.zip`, Node + Express) se entrega aparte; por indicación del docente la demostración con
+backend quedó pendiente. La capa remota está probada sin servidor real con **MockWebServer** (rutas, cuerpos,
+token, errores HTTP, JSON mal formado, tiempo agotado y servidor apagado).
 
-1. **Login:** validar campos vacíos y luego las credenciales por perfil.
-2. **UTP:** aprobar y rechazar contenidos, y filtrar la lista.
-3. **Docente:**
-   - Mostrar solo los contenidos aprobados.
-   - Asignarlos al curso con el máximo de intentos.
-4. **Estudiante:**
-   - Mostrar sus contenidos asignados.
-   - Desafíos ordenados con retroalimentación.
-   - Evaluación final con control de intentos.
-   - Revisión de respuestas.
-5. **Docente:**
-   - Mostrar el avance de cada estudiante.
-   - Generar y validar el informe.
-   - Descargar los resultados.
-6. **Persistencia:** reemplazar `MockData` por Room (Semana 9). El caso exige conservar el progreso del estudiante.
-7. **Cierre:**
-   - Quitar el "Modo desarrollo".
-   - Revisar que no quede ningún `TODO(equipo)`.
-   - Reemplazar el logo, los colores y los textos de ejemplo.
+## Arquitectura
 
-## Contenido pedagógico
+MVVM con un único `ViewModel`, Room como persistencia y funciones puras para las reglas de negocio.
 
-Los textos de `MockData.kt` son **de ejemplo**. Cada equipo debe trabajar como máximo una unidad por asignatura (Lenguaje, Matemática, Ciencias Naturales, Historia), con los OA que se definan con el CITT. El material debe ser propio, público o expresamente autorizado: no se puede copiar material protegido. Los audios de apoyo complementan la lectura; no la reemplazan.
+```
+com.mpazpro3.app
+├── model/        Datos del dominio (Contenido, Actividad, Asignacion, SeguimientoAvance, InformeDocente…)
+├── domain/       Reglas PURAS probadas en la JVM (acceso, contenido, planificación, desafíos, evaluación,
+│                 progreso, informe, CSV, formularios y notificaciones)
+├── data/         Repositorios (modo local y servidor), datos iniciales y selector de modo
+│   ├── local/    Room: entidades, DAOs y base de datos
+│   └── remote/   Retrofit: contrato, validación de URL y configuración del servidor
+├── viewmodel/    MpazProViewModel: estado (StateFlow), permisos por perfil y acciones
+├── navigation/   Rutas y control de acceso por perfil
+└── ui/           Tema, componentes reutilizables y pantallas por perfil
+```
 
-## Reglas del proyecto
+## Cómo ejecutar
 
-- **Datos:** solo ficticios (usuarios, cursos, respuestas, resultados e informes).
-- **GitHub:**
-  - Un integrante sube esta base como commit inicial.
-  - Después, una rama por funcionalidad (por ejemplo `feature/login`).
-  - Debe haber commits de **ambos** integrantes.
-- **Consultas sobre el caso:** van por el canal Estudiante → Docente → CITT → organización.
+Requisitos: Android Studio Koala o posterior, **JDK 17** y Android SDK 35.
 
-## Logo e ícono
+1. Abrir la carpeta del proyecto en Android Studio.
+2. **Importante:** en *Settings > Build, Execution, Deployment > Build Tools > Gradle*, elegir **Gradle JDK = 17**.
+   Gradle 8.7 (fijado por la asignatura) no funciona con JDK 21+ ni con el JDK 25 que traen las versiones nuevas de Android Studio.
+3. Esperar la sincronización y ejecutar `app` en un emulador o teléfono con Android 7.0 (API 24) o superior.
 
-Son **provisionales** (un libro abierto con estrella). Para usar el logo oficial que entregue la escuela:
+Por consola: `./gradlew assembleDebug` (en Windows `gradlew.bat assembleDebug`).
 
-- **Logo:** copiar el PNG a `res/drawable/logo_escuela.png` y borrar `logo_escuela.xml`.
-- **Ícono de la app:** clic derecho en `res` > **New > Image Asset**.
+## Pruebas unitarias
+
+```
+./gradlew testDebugUnitTest
+./gradlew createDebugUnitTestCoverageReport
+```
+
+- JUnit 4, kotlinx-coroutines-test y MockWebServer, sin emulador. **236 pruebas, todas activas y en verde.**
+- Cobertura de líneas (JaCoCo integrado en AGP): **`domain/` 100 %**, **`MpazProViewModel` 81 %**,
+  **`RepositorioLocal` 96 %**, **`RepositorioSincronizado` 81 %**, **capa remota 83 %**. Informe en
+  `app/build/reports/coverage/test/debug/index.html`.
+- El ViewModel recibe sus dependencias por constructor (`DependenciasApp`): en la app las entrega `AppContenedor`
+  y en `MpazProViewModelTest` una versión en memoria, así se prueba en la JVM (permisos por perfil, estado y acciones).
+- Pruebas nuevas de esta entrega: `MpazProViewModelTest`, `RepositorioSincronizadoTest`, `ApiServiceMockWebServerTest`,
+  `ErroresApiTest`, `MapeadoresTest`, `ProbarServidorTest`, `UrlServidorTest`, `ConfiguracionServidorTest`,
+  `ReglasFormularioTest`, `ReglasDesafioAvanceTest`, `LecturaDeVueltaTest` y `ReglasNotificacionTest`.
+- La prueba de interfaz `app/src/androidTest/.../LoginUiTest.kt` (emulador) sigue marcada con `@Ignore`.
+
+## APK firmado
+
+El repositorio contiene la llave `.jks` de esta entrega (lo pide la pauta) pero **no sus contraseñas**: van en
+`keystore.properties`, que está en `.gitignore`.
+
+1. Crear la llave (una sola vez):
+   ```
+   keytool -genkeypair -v -keystore mpazpro3-entrega.jks -alias mpazpro3 -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Copiar `keystore.properties.example` como `keystore.properties` y completar `MPAZPRO_STORE_FILE`,
+   `MPAZPRO_STORE_PASSWORD`, `MPAZPRO_KEY_ALIAS` y `MPAZPRO_KEY_PASSWORD`.
+3. Generar: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
+4. Verificar: `apksigner verify --verbose app-release.apk` (con minSdk 24 se valida la firma **V2**).
+
+El build release aplica **R8** (minificación y reducción de recursos) con las reglas de `app/proguard-rules.pro`.
+Versión actual: `versionName 1.1.0`, `versionCode 2`.
+
+Capturas (agregar antes de entregar): `docs/captura-apk-firmado.png` y `docs/captura-jks.png`.
+
+## Control de versiones
+
+Una rama por integrante desde `develop` y Pull Request a `develop` (al final, `develop` → `main`). Antes del primer commit, cada uno configura **su** cuenta solo en
+este repositorio:
+
+```
+git config user.name "Nombre Apellido"
+git config user.email "correo-de-su-cuenta-github@ejemplo.com"
+```
+
+Mensajes con Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
+
+## Material didáctico y orígenes (RNF-05)
+
+| Recurso | Origen |
+|---|---|
+| Ilustraciones vectoriales e ícono de notificación (`res/drawable`) | Propias del proyecto. |
+| Logo y paleta | Identidad del colegio entregada con la plantilla del caso. |
+| Textos de contenidos, desafíos y evaluaciones | Redactados por el equipo; sujetos a revisión de UTP. Códigos OA por confirmar en el Currículum Nacional. |
+| Audio `res/raw/centenas_explicacion.wav` | Señal de ejemplo generada por código, sin voz ni material de terceros. |
+
+## Seguridad y riesgos conocidos
+
+- Claves guardadas como SHA-256 con sal fija de demostración; un sistema real usaría sal por usuario y Argon2 o bcrypt.
+- `http` se permite solo hacia el emulador y redes locales (validado en `UrlServidor` y en un interceptor).
+- Sin respaldo en la nube ni transferencia de datos entre dispositivos (`allowBackup="false"` y `data_extraction_rules.xml`).
+
+## Uso de asistentes de IA
+
+El equipo usó un asistente de IA como apoyo para revisar y redactar parte del código y la documentación. Todo el
+código fue revisado, probado y es explicado por los integrantes.
