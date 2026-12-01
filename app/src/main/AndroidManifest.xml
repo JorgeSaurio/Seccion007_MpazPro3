@@ -5,12 +5,18 @@
          La app NO usa cámara, GPS, micrófono ni biometría. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Aviso local al terminar una evaluación final. Desde Android 13 se pide en tiempo de ejecución
+         y en contexto (tarjeta "Avisos de logros" del inicio del estudiante); si se rechaza, la app
+         sigue funcionando igual. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Conexión con el servidor (API REST) y comprobación de si hay red disponible. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"

@@ -74,7 +74,7 @@ object Rutas {
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
-    val viewModel: MpazProViewModel = viewModel()
+    val viewModel: MpazProViewModel = viewModel(factory = MpazProViewModel.Fabrica)
 
     val cerrarSesion: () -> Unit = {
         navController.navigate(Rutas.LOGIN) {
