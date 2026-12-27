@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configuración de red SOLO para builds de depuración (app/src/debug).
+
+  Permite http (sin cifrar) en general para poder probar contra un equipo de la red local
+  (p. ej. http://192.168.1.20:3000) sin recompilar ni tocar la configuración de release. La versión
+  de release usa app/src/main/res/xml/network_security_config.xml, que solo permite http hacia el
+  emulador y localhost.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

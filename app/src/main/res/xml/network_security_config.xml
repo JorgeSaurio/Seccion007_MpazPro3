@@ -2,15 +2,16 @@
 <!--
   Tráfico de red de la app.
 
-  - https: libre hacia cualquier servidor (certificados del sistema).
-  - http (sin cifrar): solo para el emulador (10.0.2.2), localhost y redes privadas. Android NO permite
-    escribir rangos de red (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12) en este archivo, por eso se
-    habilita http a nivel general y la restricción real la aplica la app en ProteccionHttpInterceptor
-    y en UrlServidor (con pruebas unitarias): cualquier http:// hacia un servidor público se rechaza
-    antes de enviar nada.
+  - Política por defecto: solo https (certificados del sistema). No se permite http en general.
+  - http (sin cifrar): se habilita ÚNICAMENTE para el emulador (10.0.2.2), localhost y 127.0.0.1, que son
+    los hosts de desarrollo del caso. Cualquier otro http:// queda bloqueado por la plataforma, además de
+    la validación que ya hace la app (ProteccionHttpInterceptor y UrlServidor) antes de enviar nada.
+  - Nota: Android no permite escribir rangos de red (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12) por
+    dominio. Para probar contra un equipo de la red local en DEPURACIÓN, app/src/debug define su propio
+    network_security_config.xml que permite http en general; la versión de release (esta) queda endurecida.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
