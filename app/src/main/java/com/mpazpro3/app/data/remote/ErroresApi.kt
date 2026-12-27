@@ -35,7 +35,7 @@ object ErroresApi {
 
     private val gson = Gson()
 
-    /** Mensaje genérico para un código HTTP, si el servidor no envió uno propio (E3-3a). */
+    /** Mensaje genérico para un código HTTP, si el servidor no envió uno propio. */
     fun mensajePorCodigo(codigo: Int): String = when (codigo) {
         HTTP_SOLICITUD -> MSG_SOLICITUD
         HTTP_NO_AUTORIZADO -> MSG_SESION_EXPIRADA
@@ -48,7 +48,7 @@ object ErroresApi {
     }
 
     /**
-     * Lee el cuerpo de error { "error": "...", "campo": "..." } (E3-3b). Si está vacío, no es JSON o no
+     * Lee el cuerpo de error { "error": "...", "campo": "..." }. Si está vacío, no es JSON o no
      * trae "error", se usa el mensaje genérico del código. Nunca lanza excepciones.
      */
     fun errorDeCuerpo(codigo: Int, cuerpo: String?): ApiResult.Error {
@@ -62,7 +62,7 @@ object ErroresApi {
     }
 
     /**
-     * Convierte la excepción de una llamada en el ApiResult que corresponde (E3-3c). El orden importa:
+     * Convierte la excepción de una llamada en el ApiResult que corresponde. El orden importa:
      * SocketTimeoutException es InterruptedIOException, que a su vez es IOException.
      */
     fun traducir(t: Throwable): ApiResult<Nothing> = when (t) {
@@ -86,7 +86,7 @@ object ErroresApi {
 
 /**
  * Ejecuta una llamada a la API y devuelve su resultado sin lanzar excepciones, salvo la cancelación de
- * la corrutina, que siempre se propaga (E3-3d).
+ * la corrutina, que siempre se propaga.
  */
 suspend fun <T> llamarApi(bloque: suspend () -> T): ApiResult<T> =
     try {

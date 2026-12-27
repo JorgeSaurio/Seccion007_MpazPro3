@@ -15,6 +15,22 @@ Formato sugerido:
 
 ---
 
+## 2026-12-27 · Agente IA · Segunda tanda de correcciones (CI, Room, calidad, accesibilidad)
+- Rama `fix/auditoria-2` (basada en `fix/auditoria-criticos` para no pisar la tanda 1). Resuelve:
+  - **#26** workflow de CI (`.github/workflows/ci.yml`): JDK 17, `testDebugUnitTest`,
+    `assembleDebugAndroidTest` y `lintDebug` (con informe como artefacto).
+  - **#16** Room: `exportSchema = true` + `room.schemaLocation` (versiona `app/schemas/`) y
+    `fallbackToDestructiveMigration()` **solo en debug**; release ya no borra datos en silencio.
+  - **#28** `RoomDaoTest` (androidTest) sobre Room en memoria: inserciones, NOCASE, cascada e intentos.
+  - **#21** eliminadas referencias internas `E3-n`/`SUP-n` de los comentarios (solo comentarios).
+  - **#30** accesibilidad: ícono ✓/✗ + `contentDescription` en las alternativas de `TarjetaDesafio`.
+- Archivos: `.github/workflows/ci.yml`, `app/build.gradle.kts`, `gradle/libs.versions.toml`,
+  `data/local/AppDatabase.kt`, `androidTest/.../RoomDaoTest.kt`, comentarios de `data/**` y `DesafiosScreen.kt`.
+- **No se pudo compilar ni correr pruebas** aquí (sin JDK 17 ni SDK). El propio CI de #26 valida
+  `testDebugUnitTest` + `assembleDebugAndroidTest` al abrir el PR. Pendiente en local con JDK 17:
+  `./gradlew testDebugUnitTest assembleDebugAndroidTest lintDebug`.
+- Al mergear se cierran #16, #21, #26, #28, #30.
+
 ## 2026-12-27 · Agente IA · Primera tanda de correcciones críticas (PR #33)
 - Se resolvieron **5 issues** en la rama `fix/auditoria-criticos` (PR #33, base `main`):
   - **#25** `gradlew` con bit de ejecución (`100755`).

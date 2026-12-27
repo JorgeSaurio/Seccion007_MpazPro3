@@ -20,14 +20,14 @@ class ConfiguracionServidor(
     /** URL en uso (siempre normalizada y válida). */
     val url: String get() = UrlServidor.normalizar(almacen.leer().orEmpty()) ?: porDefecto
 
-    /** Valida la dirección escrita y, solo si es válida, la guarda ya normalizada (E3-10a). */
+    /** Valida la dirección escrita y, solo si es válida, la guarda ya normalizada. */
     fun guardar(entrada: String): UrlServidor.Validacion {
         val validacion = UrlServidor.validar(entrada)
         if (validacion is UrlServidor.Validacion.Valida) almacen.guardar(validacion.url)
         return validacion
     }
 
-    /** Borra la dirección guardada y vuelve a la de API_BASE_URL (E3-10b). */
+    /** Borra la dirección guardada y vuelve a la de API_BASE_URL. */
     fun restablecer(): String {
         almacen.guardar(null)
         return porDefecto

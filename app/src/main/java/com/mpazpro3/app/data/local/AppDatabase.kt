@@ -4,20 +4,22 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.mpazpro3.app.BuildConfig
 
 /**
  * Base de datos local (SQLite a través de Room). UNA sola base con todas las entidades del caso.
  *
- * version = 2: el esquema cambió durante el desarrollo sin subir el número, y los dispositivos que
- * tenían instalada una versión anterior se cerraban al abrir la base ("Room cannot verify the data
- * integrity"). Si se agrega o cambia una columna hay que volver a subir el número.
+ * version = 2: el esquema cambió durante el desarrollo. Si se agrega o cambia una columna hay que
+ * subir este número y **escribir una Migration** que transforme los datos existentes.
  *
- * fallbackToDestructiveMigration(): si no hay una Migration para pasar de la versión instalada a
- * la actual, Room borra y recrea la base en vez de cerrar la app. Es seguro aquí porque la base
- * local se vuelve a poblar sola (datos de ejemplo en modo local, copia del servidor en modo
- * servidor).
+ * exportSchema = true: Room vuelca el esquema de cada versión en `app/schemas/` (configurado en
+ * build.gradle.kts). Ese JSON se versiona para poder revisar los cambios de esquema y escribir
+ * pruebas de migración.
  *
- * exportSchema = false evita que Room exija una carpeta donde volcar el esquema en JSON.
+ * Migraciones destructivas: SOLO en depuración. En release nunca se borra la base; si falta una
+ * Migration, Room falla de forma explícita (mejor un error visible que perder datos del alumno en
+ * silencio). En debug se mantiene `fallbackToDestructiveMigration()` para poder iterar el esquema
+ * sin escribir migraciones, ya que ahí los datos son de ejemplo y se repueblan solos.
  */
 @Database(
     entities = [
@@ -33,7 +35,7 @@ import androidx.room.RoomDatabase
         InformeEntity::class
     ],
     version = 2,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
@@ -64,9 +66,14 @@ abstract class AppDatabase : RoomDatabase() {
         fun obtener(context: Context, nombre: String = NOMBRE_SERVIDOR): AppDatabase =
             synchronized(this) {
                 instancias.getOrPut(nombre) {
-                    Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, nombre)
-                        .fallbackToDestructiveMigration()
-                        .build()
+                    val constructor = Room.databaseBuilder(
+                        context.applicationContext,
+                        AppDatabase::class.java,
+                        nombre
+                    )
+                    // Solo en depuración se permite recrear la base si falta una migración.
+                    if (BuildConfig.DEBUG) constructor.fallbackToDestructiveMigration()
+                    constructor.build()
                 }
             }
     }
