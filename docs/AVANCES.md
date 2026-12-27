@@ -15,6 +15,21 @@ Formato sugerido:
 
 ---
 
+## 2026-12-27 · Agente IA · Primera tanda de correcciones críticas (PR #33)
+- Se resolvieron **5 issues** en la rama `fix/auditoria-criticos` (PR #33, base `main`):
+  - **#25** `gradlew` con bit de ejecución (`100755`).
+  - **#15** TLS endurecido: release sin cleartext global (`http` solo emulador/localhost); `app/src/debug`
+    permite `http` en general para pruebas en red local.
+  - **#23** eliminado el código muerto de escritura de `MpazProRepositorio` (quedan lecturas + sembrado).
+  - **#20** `Fechas.hoy()` centralizada; fuera `fechaDeHoyEnChile()` e id `INF-` duplicado.
+  - **#24** `Registro.error(...)` en los `catch (e: Exception)` (Logcat solo en debug).
+- Archivos: `data/{MpazProRepositorio,RepositorioLocal,RepositorioSincronizado,Fechas,Registro}.kt`,
+  `viewmodel/MpazProViewModel.kt`, `res/xml/network_security_config.xml`,
+  `src/debug/res/xml/network_security_config.xml`, `gradlew`.
+- **No se pudo compilar ni correr pruebas** en este entorno (sin JDK 17 ni Android SDK). Pendiente en una
+  máquina con JDK 17 + SDK 35: `./gradlew testDebugUnitTest lint assembleDebug assembleRelease`.
+- Al mergear el PR #33 se cierran #15, #20, #23, #24, #25.
+
 ## 2026-12-27 · Auditoría inicial (agente IA)
 - Se analizó todo el proyecto (Kotlin/Compose, Gradle, recursos, seguridad, CI, pruebas, accesibilidad).
 - Se creó la documentación de seguimiento: `AGENTS.md`, `docs/AUDITORIA.md`, `docs/AVANCES.md`,
