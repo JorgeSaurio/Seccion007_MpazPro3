@@ -77,6 +77,7 @@ class RepositorioSincronizado(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Registro.error("No se pudo reflejar en la copia local lo aceptado por el servidor", e)
             _aviso.value = "Se guardó en el servidor, pero no se pudo actualizar la copia del dispositivo. Actualiza los datos."
         }
     }
@@ -174,6 +175,7 @@ class RepositorioSincronizado(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Registro.error("No se pudo guardar la descarga en la copia local", e)
                 EstadoSync.Error(MSG_COPIA_NO_GUARDADA)
             }
             is ApiResult.SinConexion -> EstadoSync.SinConexion(r.mensaje)

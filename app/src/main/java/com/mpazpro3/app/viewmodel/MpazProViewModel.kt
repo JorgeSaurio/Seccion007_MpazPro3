@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.mpazpro3.app.data.AppContenedor
 import com.mpazpro3.app.data.DependenciasApp
 import com.mpazpro3.app.data.EstadoSync
+import com.mpazpro3.app.data.Registro
 import com.mpazpro3.app.data.ResultadoLogin
 import com.mpazpro3.app.data.remote.ApiResult
 import com.mpazpro3.app.data.remote.UrlServidor
@@ -107,6 +108,7 @@ class MpazProViewModel(private val contenedor: DependenciasApp) : ViewModel() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Registro.error("No se pudo iniciar sesión", e)
             _erroresLogin.value = ErroresLogin(general = "No se pudo ingresar. Inténtalo de nuevo.")
             return false
         }
