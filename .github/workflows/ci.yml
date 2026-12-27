@@ -1,12 +1,12 @@
 name: CI
 
-# Compila, corre las pruebas JVM y el linter en cada Pull Request y en los pushes a las ramas
-# principales, para que ningún cambio rompa la compilación ni las pruebas sin que se note.
+# Compila, corre las pruebas JVM y el linter en cada Pull Request (de cualquier rama) y en los
+# pushes a las ramas principales, para que ningún cambio rompa la compilación ni las pruebas sin que
+# se note.
 on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main, develop]
 
 # Cancela ejecuciones anteriores de la misma rama si llega un push nuevo.
 concurrency:
