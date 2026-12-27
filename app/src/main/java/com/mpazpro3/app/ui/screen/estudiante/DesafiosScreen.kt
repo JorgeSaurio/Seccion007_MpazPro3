@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.AlertDialog
@@ -196,7 +197,8 @@ private fun TarjetaDesafio(
         Text(desafio.dificultad.etiqueta, style = MaterialTheme.typography.labelLarge)
         Text(desafio.enunciado, style = MaterialTheme.typography.headlineSmall)
         desafio.alternativas.forEachIndexed { posicion, alternativa ->
-            val color = colorAlternativa(posicion == elegida, fueCorrecta)
+            val esLaElegida = posicion == elegida
+            val color = colorAlternativa(esLaElegida, fueCorrecta)
             Button(
                 onClick = { onElegir(posicion) },
                 enabled = habilitada,
@@ -208,10 +210,38 @@ private fun TarjetaDesafio(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-            ) { Text(alternativa.texto, style = MaterialTheme.typography.titleMedium) }
+                    .semantics { contentDescription = descripcionAlternativa(alternativa.texto, esLaElegida, fueCorrecta) }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        alternativa.texto,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    // Señal no cromática (ícono) para no depender solo del color al indicar si la
+                    // alternativa elegida fue correcta o incorrecta.
+                    if (esLaElegida && fueCorrecta != null) {
+                        Icon(
+                            imageVector = if (fueCorrecta) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
+                            contentDescription = if (fueCorrecta) "Respuesta correcta" else "Respuesta incorrecta"
+                        )
+                    }
+                }
+            }
         }
     }
 }
+
+/** Texto que lee el lector de pantalla: incluye el estado de la alternativa, no solo su color. */
+private fun descripcionAlternativa(texto: String, esLaElegida: Boolean, fueCorrecta: Boolean?): String =
+    when {
+        esLaElegida && fueCorrecta == true -> "$texto. Tu respuesta, correcta."
+        esLaElegida && fueCorrecta == false -> "$texto. Tu respuesta, incorrecta."
+        else -> texto
+    }
 
 @Composable
 private fun colorAlternativa(esLaElegida: Boolean, fueCorrecta: Boolean?): Color {
