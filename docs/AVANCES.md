@@ -15,6 +15,17 @@ Formato sugerido:
 
 ---
 
+## 2026-12-27 · Agente IA · Tandas 1 y 2 integradas en main (CI en verde)
+- **Tanda 1** (#15, #20, #23, #24, #25) integrada vía PR #33.
+- **Hotfix** (#35): `Registro.error` ya no lanza si `android.util.Log` no está disponible; reparó
+  3 pruebas de las rutas de error que fallaban por el registro (Log no implementado en JVM).
+- **Tanda 2** (#16, #21, #26, #28, #30) integrada vía PR #34 tras **CI en verde**:
+  236/236 pruebas JVM, `assembleDebugAndroidTest` OK y `lintDebug` ejecutado.
+- Se versionó el esquema de Room generado (`app/schemas/.../2.json`, obtenido del artefacto de CI).
+- Issues cerrados: #15, #16, #20, #21, #23, #24, #25, #26, #28, #30 (**10 de 20**).
+- Pendientes abiertos: #12, #13, #14 (seguridad), #17, #18, #19, #29 (escalabilidad/rendimiento),
+  #22 (strings), #27 (UI test), #31 (CONTRIBUTING/plantillas).
+
 ## 2026-12-27 · Agente IA · Segunda tanda de correcciones (CI, Room, calidad, accesibilidad)
 - Rama `fix/auditoria-2` (basada en `fix/auditoria-criticos` para no pisar la tanda 1). Resuelve:
   - **#26** workflow de CI (`.github/workflows/ci.yml`): JDK 17, `testDebugUnitTest`,
