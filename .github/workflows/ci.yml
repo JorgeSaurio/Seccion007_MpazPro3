@@ -1,0 +1,57 @@
+name: CI
+
+# Compila, corre las pruebas JVM y el linter en cada Pull Request y en los pushes a las ramas
+# principales, para que ningún cambio rompa la compilación ni las pruebas sin que se note.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+# Cancela ejecuciones anteriores de la misma rama si llega un push nuevo.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, tests y lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Gradle (con caché)
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Dar permiso de ejecución a gradlew
+        run: chmod +x gradlew
+
+      - name: Pruebas unitarias (JVM)
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      # Compila las fuentes de pruebas instrumentadas (sin emulador) para detectar errores de
+      # compilación en androidTest; no las ejecuta.
+      - name: Compilar pruebas instrumentadas (androidTest)
+        run: ./gradlew assembleDebugAndroidTest --stacktrace
+
+      # El linter no bloquea la integración por ahora (continue-on-error): se publica el informe
+      # como artefacto para ir corrigiendo la deuda existente sin detener los PRs.
+      - name: Lint
+        continue-on-error: true
+        run: ./gradlew lintDebug --stacktrace
+
+      - name: Publicar informe de lint
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
