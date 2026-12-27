@@ -1,6 +1,6 @@
 package com.mpazpro3.app.model
 
-/** Dificultad de un desafío (SUP-05: escala libre fácil / medio / difícil). */
+/** Dificultad de un desafío (escala libre: fácil / medio / difícil). */
 enum class Dificultad(val etiqueta: String) {
     FACIL("Fácil"),
     MEDIO("Medio"),

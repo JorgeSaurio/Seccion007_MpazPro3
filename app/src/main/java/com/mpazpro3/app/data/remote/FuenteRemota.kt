@@ -19,7 +19,7 @@ class FuenteRemota(
 ) {
 
     /**
-     * Ejecuta una llamada si hay red (y sesión, salvo en el login). Nunca lanza excepciones (E3-5a).
+     * Ejecuta una llamada si hay red (y sesión, salvo en el login). Nunca lanza excepciones.
      * Sin red no se intenta la llamada: el aviso es inmediato en vez de esperar el tiempo agotado.
      */
     suspend fun <T> llamar(requiereSesion: Boolean = true, llamada: suspend (ApiService) -> T): ApiResult<T> = when {
@@ -29,7 +29,7 @@ class FuenteRemota(
     }
 
     /**
-     * Descarga en paralelo lo que el servidor entrega al perfil y lo convierte al modelo (E3-5b).
+     * Descarga en paralelo lo que el servidor entrega al perfil y lo convierte al modelo.
      * Estudiantes y seguimientos no se piden para UTP; informes, solo para DOCENTE (el servidor responde
      * 403 a los demás). Si una petición falla se devuelve ese fallo y nunca una copia a medias.
      */

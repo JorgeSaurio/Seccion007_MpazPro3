@@ -7,7 +7,7 @@ private const val ESTADO_OK = "ok"
 private const val HTTP_NO_ENCONTRADO = 404
 
 /**
- * "Probar conexión" de la pantalla Servidor: consulta GET /health y explica el resultado en español (E3-10c).
+ * "Probar conexión" de la pantalla Servidor: consulta GET /health y explica el resultado en español.
  * Un 404 o un estado distinto de "ok" significan que en esa dirección responde otro servidor.
  */
 suspend fun probarServidor(servicio: ApiService): Resultado =

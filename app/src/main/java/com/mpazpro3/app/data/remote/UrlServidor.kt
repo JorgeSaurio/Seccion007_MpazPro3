@@ -34,7 +34,7 @@ object UrlServidor {
     private val PUERTOS_VALIDOS = 1..65_535
 
     /**
-     * Valida y normaliza lo que el usuario escribió en la pantalla "Servidor" (E3-1).
+     * Valida y normaliza lo que el usuario escribió en la pantalla "Servidor".
      *
      * Devuelve [Validacion.Valida] con esquema y host en minúsculas, el puerto si venía y la ruta
      * terminada siempre en "/"; o [Validacion.Invalida] con el mensaje que ve el usuario.

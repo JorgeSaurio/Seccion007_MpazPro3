@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
  *  - lectura: API -> actualiza la copia local (Room) -> la interfaz observa Room (sincronizar);
  *  - escritura: primero la API (fuente de verdad); si sale bien, se refleja en Room. Si el servidor rechaza
  *    la acción (400/403/404/409/422) se muestra SU mensaje; sin conexión se avisa con claridad y NO se
- *    guarda nada, salvo en las dos acciones del estudiante que admiten cola de pendientes (opcionales, E3-8c/d);
+ *    guarda nada, salvo en las dos acciones del estudiante que admiten cola de pendientes (opcionales);
  *  - las reglas de negocio las valida el servidor; aquí solo se hacen las comprobaciones baratas (motivo
  *    obligatorio, rango de intentos) con las mismas funciones puras de domain/ para responder sin esperar a la red.
  *
@@ -101,7 +101,7 @@ class RepositorioSincronizado(
     // =====================================================================
 
     /**
-     * POST /auth/login (E3-9a). El hash local de la clave se guarda con el usuario para permitir el
+     * POST /auth/login. El hash local de la clave se guarda con el usuario para permitir el
      * ingreso sin conexión la próxima vez. Un 4xx es un rechazo (datos incorrectos); lo demás, una falla.
      */
     override suspend fun iniciarSesion(usuario: String, clave: String): ResultadoLogin {
@@ -129,7 +129,7 @@ class RepositorioSincronizado(
         }
     }
 
-    /** Sin conexión entra solo quien ya ingresó antes en este dispositivo, y sin token (E3-8e). */
+    /** Sin conexión entra solo quien ya ingresó antes en este dispositivo, y sin token. */
     private suspend fun ingresoSinConexion(usuario: String, hash: String, motivo: String): ResultadoLogin {
         val local = cache.autenticarLocal(ReglasAcceso.normalizarUsuario(usuario), hash)
             ?: return ResultadoLogin.Falla("$motivo Tampoco hay datos guardados en este dispositivo para ese usuario y clave.")
@@ -137,7 +137,7 @@ class RepositorioSincronizado(
         return ResultadoLogin.Exito(local, enLinea = false)
     }
 
-    /** El cierre local nunca falla; si había token y hay red, se avisa al servidor e ignora su respuesta (E3-9b). */
+    /** El cierre local nunca falla; si había token y hay red, se avisa al servidor e ignora su respuesta. */
     override suspend fun cerrarSesion() {
         val token = sesion.token
         sesion.limpiar()
@@ -152,7 +152,7 @@ class RepositorioSincronizado(
     // Lectura: API -> copia local
     // =====================================================================
 
-    /** Envía lo pendiente, descarga lo del perfil y reemplaza la copia local; la pantalla observa Room (E3-6f). */
+    /** Envía lo pendiente, descarga lo del perfil y reemplaza la copia local; la pantalla observa Room. */
     override suspend fun sincronizar(usuario: Usuario): EstadoSync {
         _estado.value = EstadoSync.Cargando
         val resultado = when {
@@ -183,7 +183,7 @@ class RepositorioSincronizado(
         }
 
     /**
-     * Reenvía en orden lo hecho sin conexión (E3-8f). Se detiene sin red o si el servidor falla; un rechazo
+     * Reenvía en orden lo hecho sin conexión. Se detiene sin red o si el servidor falla; un rechazo
      * definitivo (4xx que no sea 401, 408 ni 429) descarta la operación y lo avisa.
      */
     private suspend fun vaciarPendientes(usuario: Usuario) {
@@ -225,7 +225,7 @@ class RepositorioSincronizado(
     // Autorización de contenidos (RF-01, RN-02, RN-04)
     // =====================================================================
 
-    /** POST contenidos/{id}/aprobar (E3-7a). Un 409 (RN-04) muestra el mensaje del servidor y no toca Room. */
+    /** POST contenidos/{id}/aprobar. Un 409 (RN-04) muestra el mensaje del servidor y no toca Room. */
     override suspend fun aprobarContenido(contenidoId: String, observacion: String): Resultado {
         val r = fuente.llamar { it.aprobarContenido(contenidoId, ObservacionRequest(observacion)) }
             .transformar { it.mensaje to it.contenido.aDominio() }
@@ -235,7 +235,7 @@ class RepositorioSincronizado(
         }
     }
 
-    /** POST contenidos/{id}/rechazar (E3-7b). Sin motivo responde de inmediato, sin llamar al servidor. */
+    /** POST contenidos/{id}/rechazar. Sin motivo responde de inmediato, sin llamar al servidor. */
     override suspend fun rechazarContenido(contenidoId: String, observacion: String): Resultado {
         ReglasContenido.errorObservacionAlRechazar(observacion)?.let { return Resultado.error(it) }
         val r = fuente.llamar { it.rechazarContenido(contenidoId, ObservacionRequest(observacion)) }
@@ -250,7 +250,7 @@ class RepositorioSincronizado(
     // Planificación docente (RF-04, RF-05, RN-02)
     // =====================================================================
 
-    /** PUT cursos/{curso}/asignaciones (E3-7c). Todo o nada: el servidor decide con RN-02. */
+    /** PUT cursos/{curso}/asignaciones. Todo o nada: el servidor decide con RN-02. */
     override suspend fun asignarAlCurso(curso: String, contenidoIds: List<String>, maxIntentos: Int): Resultado {
         val errorLocal = when {
             curso.isBlank() -> ReglasPlanificacion.MENSAJE_SIN_CURSO
@@ -270,7 +270,7 @@ class RepositorioSincronizado(
     // Experiencia del estudiante (RF-08, RF-09, RF-11, RN-03)
     // =====================================================================
 
-    /** POST .../material-revisado (E3-7d). Sin conexión queda guardado en el dispositivo y en la cola (E3-8c). */
+    /** POST .../material-revisado. Sin conexión queda guardado en el dispositivo y en la cola. */
     override suspend fun confirmarMaterialRevisado(estudianteId: String, contenidoId: String): Resultado {
         val r = fuente.llamar { it.materialRevisado(estudianteId, contenidoId) }
             .transformar { it.mensaje to it.seguimiento.aDominio() }
@@ -297,7 +297,7 @@ class RepositorioSincronizado(
         }
     }
 
-    /** POST .../respuestas (E3-7e). Sin conexión se registra en el dispositivo y se reenvía después (E3-8d). */
+    /** POST .../respuestas. Sin conexión se registra en el dispositivo y se reenvía después. */
     override suspend fun responderDesafio(estudianteId: String, actividadId: String, alternativa: Int): RespuestaDesafio {
         val r = fuente.llamar { it.responderDesafio(estudianteId, actividadId, RespuestaRequest(alternativa)) }
             .transformar { it.esCorrecta to it.seguimiento.aDominio() }
@@ -325,7 +325,7 @@ class RepositorioSincronizado(
         }
     }
 
-    /** POST .../evaluacion (E3-7f). RN-03: el servidor cuenta los intentos; sin conexión nunca se registra uno. */
+    /** POST .../evaluacion. RN-03: el servidor cuenta los intentos; sin conexión nunca se registra uno. */
     override suspend fun enviarEvaluacion(estudianteId: String, contenidoId: String, respuestas: Map<String, Int>): Resultado {
         val r = fuente.llamar { it.enviarEvaluacion(estudianteId, contenidoId, EvaluacionRequest(respuestas)) }
             .transformar { it.mensaje to it.seguimiento.aDominio() }
@@ -344,11 +344,11 @@ class RepositorioSincronizado(
     // Resultados (RF-06) e informe (RF-12, RF-13)
     // =====================================================================
 
-    /** GET cursos/{curso}/resultados.csv (E3-7g): el CSV lo arma el servidor. */
+    /** GET cursos/{curso}/resultados.csv: el CSV lo arma el servidor. */
     override suspend fun descargarResultadosCsv(curso: String): ApiResult<String> =
         fuente.llamar { it.resultadosCsv(curso).string() }
 
-    /** POST estudiantes/{id}/informe (E3-7h). Un 409 indica que el informe ya está validado. */
+    /** POST estudiantes/{id}/informe. Un 409 indica que el informe ya está validado. */
     override suspend fun generarInforme(estudianteId: String): Resultado {
         val r = fuente.llamar { it.generarInforme(estudianteId) }.transformar { it.mensaje to it.informe.aDominio() }
         return accion(r) { (mensaje, informe) ->
@@ -357,7 +357,7 @@ class RepositorioSincronizado(
         }
     }
 
-    /** POST informes/{id}/validar (E3-7i). */
+    /** POST informes/{id}/validar. */
     override suspend fun validarInforme(informeId: String): Resultado {
         val r = fuente.llamar { it.validarInforme(informeId) }.transformar { it.mensaje to it.informe.aDominio() }
         return accion(r) { (mensaje, informe) ->

@@ -18,7 +18,7 @@ import com.mpazpro3.app.model.SeguimientoAvance
 import com.mpazpro3.app.model.Usuario
 
 /*
- * Mapeadores DTO <-> modelo de dominio (E3-4).
+ * Mapeadores DTO <-> modelo de dominio.
  *  - Los enums viajan como texto: valueOf(...) al leer y .name al escribir. Un valor desconocido lanza
  *    IllegalArgumentException a propósito: ApiResult.transformar lo convierte en "respuesta inválida".
  *  - El servidor nunca envía el hash de la clave: UsuarioDto.aDominio recibe el que calcula la app.

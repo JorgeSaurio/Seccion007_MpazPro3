@@ -8,7 +8,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
 /**
- * Agrega "Authorization: Bearer <token>" a cada petición cuando hay una sesión activa (E3-2a).
+ * Agrega "Authorization: Bearer <token>" a cada petición cuando hay una sesión activa.
  * El login y /health van sin token; un encabezado ya presente (el del logout) no se reemplaza.
  */
 class TokenInterceptor(private val sesion: SesionApi) : Interceptor {
@@ -46,7 +46,7 @@ object ApiClient {
 
     /**
      * Cliente OkHttp con tiempos de espera (así una llamada nunca queda colgada) y, en este orden, la
-     * protección http, el token y los [extras] (en debug, el registro de peticiones). (E3-2b)
+     * protección http, el token y los [extras] (en debug, el registro de peticiones).
      */
     fun crearOkHttp(
         sesion: SesionApi,
@@ -71,7 +71,7 @@ object ApiClient {
         lecturaSeg: Long = TIEMPO_LECTURA_SEG
     ): ApiService = crearServicio(baseUrl, crearOkHttp(sesion, extras, conexionSeg, lecturaSeg))
 
-    /** Retrofit con conversión JSON por Gson y la implementación de ApiService (E3-2c). */
+    /** Retrofit con conversión JSON por Gson y la implementación de ApiService. */
     fun crearServicio(baseUrl: String, cliente: OkHttpClient): ApiService =
         Retrofit.Builder()
             .baseUrl(baseUrl)

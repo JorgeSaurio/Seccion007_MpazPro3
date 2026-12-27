@@ -26,7 +26,7 @@ class CacheRoom(
     private val ahora: () -> Long = { System.currentTimeMillis() }
 ) : CacheLocal {
 
-    /** Reemplaza toda la copia en UNA transacción: si algo falla, la copia anterior queda intacta (E3-6a). */
+    /** Reemplaza toda la copia en UNA transacción: si algo falla, la copia anterior queda intacta. */
     override suspend fun reemplazarTodo(instantanea: Instantanea) {
         db.withTransaction {
             db.respuestaDao().borrarTodas()
@@ -51,7 +51,7 @@ class CacheRoom(
         }
     }
 
-    /** Cambia estado y observación sin borrar lo que depende del contenido (E3-6b). */
+    /** Cambia estado y observación sin borrar lo que depende del contenido. */
     override suspend fun guardarContenido(contenido: Contenido) {
         db.withTransaction {
             if (db.contenidoDao().porId(contenido.id) == null) {
@@ -62,7 +62,7 @@ class CacheRoom(
         }
     }
 
-    /** Deja como asignaciones del curso las recibidas cuyo contenido existe en la copia (E3-6c). */
+    /** Deja como asignaciones del curso las recibidas cuyo contenido existe en la copia. */
     override suspend fun guardarAsignaciones(curso: String, asignaciones: List<Asignacion>) {
         db.withTransaction {
             db.asignacionDao().borrarDelCurso(curso)
@@ -71,7 +71,7 @@ class CacheRoom(
         }
     }
 
-    /** Reemplaza el seguimiento y sus respuestas; guardarlo dos veces no duplica respuestas (E3-6d). */
+    /** Reemplaza el seguimiento y sus respuestas; guardarlo dos veces no duplica respuestas. */
     override suspend fun guardarSeguimiento(seguimiento: SeguimientoAvance) {
         db.withTransaction {
             val existenAmbos = db.estudianteDao().porId(seguimiento.estudianteId) != null &&
@@ -85,23 +85,23 @@ class CacheRoom(
         }
     }
 
-    /** Inserta o reemplaza el informe (hay uno por estudiante) si el estudiante existe (E3-6e). */
+    /** Inserta o reemplaza el informe (hay uno por estudiante) si el estudiante existe. */
     override suspend fun guardarInforme(informe: InformeDocente) {
         db.withTransaction {
             if (db.estudianteDao().porId(informe.estudianteId) != null) db.informeDao().guardar(informe.aEntidad())
         }
     }
 
-    /** Recuerda al usuario que ingresó para permitir el ingreso sin conexión (E3-8a). */
+    /** Recuerda al usuario que ingresó para permitir el ingreso sin conexión. */
     override suspend fun guardarUsuario(usuario: Usuario) {
         db.usuarioDao().insertarTodos(listOf(usuario.aEntidad()))
     }
 
-    /** Ingreso sin conexión con el usuario ya normalizado y el SHA-256 de la clave (E3-8b). */
+    /** Ingreso sin conexión con el usuario ya normalizado y el SHA-256 de la clave. */
     override suspend fun autenticarLocal(usuarioNormalizado: String, claveHash: String): Usuario? =
         db.usuarioDao().buscarPorCredenciales(usuarioNormalizado, claveHash)?.aDominio()
 
-    /** Material revisado de forma provisional, con las mismas reglas que el servidor (E3-8c). */
+    /** Material revisado de forma provisional, con las mismas reglas que el servidor. */
     override suspend fun marcarMaterialLocal(estudianteId: String, contenidoId: String): Boolean =
         db.withTransaction {
             if (!asignadoYAprobado(estudianteId, contenidoId)) return@withTransaction false
@@ -110,7 +110,7 @@ class CacheRoom(
             true
         }
 
-    /** Respuesta provisional a un desafío hecha sin conexión; null si no es válida (E3-8d). */
+    /** Respuesta provisional a un desafío hecha sin conexión; null si no es válida. */
     override suspend fun registrarRespuestaLocal(estudianteId: String, actividadId: String, alternativa: Int): RespuestaLocal? =
         db.withTransaction {
             val actividad = db.actividadDao().porId(actividadId)?.aDominio() ?: return@withTransaction null
