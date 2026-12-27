@@ -1,5 +1,9 @@
 # MPAZ PRO 3° — Apoyo didáctico y seguimiento del aprendizaje
 
+> **Para agentes de IA y colaboradores:** empiecen por [`AGENTS.md`](AGENTS.md). El avance del trabajo,
+> la auditoría técnica y las decisiones se registran en [`docs/`](docs/) (`AVANCES.md`, `AUDITORIA.md`,
+> `DECISIONES.md`, `ISSUES.md`). Los hallazgos de la auditoría están como issues #12–#31.
+
 Aplicación Android para la **Escuela Escritora Marcela Paz** (San Bernardo), caso de Vinculación con el Medio de
 DSY1105 · Sección 007. Apoya a 3° básico en cuatro asignaturas organizadas por Objetivos de Aprendizaje: la Jefatura
 UTP autoriza los contenidos, el docente los asigna a su curso y el estudiante estudia el material, practica con
