@@ -55,3 +55,13 @@ jobs:
         with:
           name: lint-report
           path: app/build/reports/lint-results-debug.html
+
+      # Room exporta el esquema de cada versión a app/schemas (con exportSchema=true). Se publica
+      # como artefacto para poder revisarlo y versionarlo en git.
+      - name: Publicar esquemas de Room
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schemas
+          path: app/schemas/
