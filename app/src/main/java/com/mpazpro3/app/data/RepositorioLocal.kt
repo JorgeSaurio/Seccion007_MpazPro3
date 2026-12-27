@@ -20,9 +20,6 @@ import com.mpazpro3.app.model.Resultado
 import com.mpazpro3.app.model.RespuestaEstudiante
 import com.mpazpro3.app.model.SeguimientoAvance
 import com.mpazpro3.app.model.Usuario
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class RepositorioLocal(
     private val almacen: AlmacenLocal,
     private val ahora: () -> Long = { System.currentTimeMillis() },
-    private val fechaDeHoy: () -> String = { fechaDeHoyEnChile() }
+    private val fechaDeHoy: () -> String = { Fechas.hoy() }
 ) : FuenteDatos {
 
     override val estado: Flow<EstadoSync> = MutableStateFlow<EstadoSync>(EstadoSync.Inactivo).asStateFlow()
@@ -75,6 +72,7 @@ class RepositorioLocal(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Registro.error("No se pudo abrir la base de datos local al iniciar sesión", e)
             return ResultadoLogin.Falla("No se pudo abrir la base de datos local. Inténtalo de nuevo.")
         }
         return if (encontrado == null) {
@@ -101,6 +99,7 @@ class RepositorioLocal(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Registro.error("No se pudieron restablecer los datos locales", e)
             Resultado.error("No se pudieron restablecer los datos locales.")
         }
 
@@ -348,9 +347,5 @@ class RepositorioLocal(
         const val MENSAJE_ESTUDIANTE_NO_ENCONTRADO = "No se encontró al estudiante."
         const val MENSAJE_ESTUDIANTE_AJENO = "Ese estudiante no pertenece a tu curso."
         const val MENSAJE_CURSO_AJENO = "Solo puedes trabajar con tu propio curso."
-
-        /** Fecha en el mismo formato que usa el servidor para los informes (dd-MM-aaaa). */
-        fun fechaDeHoyEnChile(): String =
-            SimpleDateFormat("dd-MM-yyyy", Locale.forLanguageTag("es-CL")).format(Date())
     }
 }
